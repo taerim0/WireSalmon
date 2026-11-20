@@ -7,6 +7,6 @@ export type { Messages };
 export const LOCALES = { ko, en } satisfies Record<string, Messages>;
 export type Locale = keyof typeof LOCALES;
 
-export const LOCALE_NAMES: Record<Locale, string> = { ko: '한국어', en: 'English' };
+export const LOCALE_NAMES: Record<Locale, string> = { ko: 'KR', en: 'EN' };
 
 export const isLocale = (value: unknown): value is Locale => typeof value === 'string' && value in LOCALES;
