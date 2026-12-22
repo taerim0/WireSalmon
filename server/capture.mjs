@@ -7,6 +7,7 @@ import os from 'node:os';
 import { WebSocketServer } from 'ws';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOCAL_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const HIGH_WATER = 4 * 1024 * 1024;
 
 function findDumpcap() {
@@ -37,6 +38,10 @@ function listInterfaces() {
   });
 }
 
+// 개발 서버를 네트워크에 열어도(vite --host) 다른 컴퓨터에는 캡처를 내주지 않는다.
+// Host와 Origin 헤더는 브라우저가 아니면 꾸밀 수 있으므로 실제 접속 주소를 본다.
+const isThisComputer = (req) => LOCAL_ADDRESSES.has(req.socket.remoteAddress);
+
 // 다른 웹사이트가 localhost의 캡처 소켓에 몰래 붙는 것을 막는다.
 function isSameLocalOrigin(req) {
   const host = req.headers.host ?? '';
@@ -53,7 +58,12 @@ function isSameLocalOrigin(req) {
 export function attachCapture(httpServer, middlewares) {
   if (!httpServer) return;
 
-  middlewares.use('/api/interfaces', (_req, res) => {
+  middlewares.use('/api/interfaces', (req, res) => {
+    if (!isThisComputer(req)) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     listInterfaces().then(
       (interfaces) => res.end(JSON.stringify({ interfaces })),
@@ -70,7 +80,7 @@ export function attachCapture(httpServer, middlewares) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname !== '/capture') return;
     const iface = url.searchParams.get('iface') ?? '';
-    if (!isSameLocalOrigin(req) || !/^\d+$/.test(iface)) {
+    if (!isThisComputer(req) || !isSameLocalOrigin(req) || !/^\d+$/.test(iface)) {
       socket.destroy();
       return;
     }
