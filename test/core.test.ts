@@ -206,6 +206,22 @@ assert.deepEqual([partial.state, text(partial.body), partial.declared], ['cut', 
 const chunkedStream = reassemble([{ offset: 0, no: 1, data: bytesOf('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWire\r\n6\r\nSalmon\r\n0\r\n\r\nHTTP/1.1 304 Not Modified\r\n\r\n') }], 0);
 const [first, second] = parseHttp(chunkedStream, 'response');
 assert.deepEqual([first.state, first.chunked, text(first.body)], ['complete', true, 'WireSalmon']);
+
+// 조각 크기가 음수이거나 숫자가 아니면 거기서 멈춘다
+for (const size of ['-6', '+3', '0x3', 'zz', '']) {
+  const bad = parseHttp(reassemble([{ offset: 0, no: 1, data: bytesOf(`HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n${size}\r\n\r\n`) }], 0), 'response')[0];
+  assert.deepEqual([bad.state, text(bad.body)], ['cut', 'ok'], size);
+}
+
+// 헤더 이름이 객체의 기본 속성과 같아도 설명은 글이어야 한다
+for (const name of ['__proto__ :', 'constructor:']) {
+  const capture = Buffer.from(buildWebVisitSample(ko.sampleBodyLine));
+  const at = capture.indexOf('User-Agent:');
+  assert.ok(at > 0);
+  capture.write(name, at, 'latin1');
+  const helps = load(capture).packets.flatMap((p) => p.layers.flatMap((l) => l.fields.map((field) => field.help)));
+  assert.ok(helps.every((help) => typeof help === 'string'), name);
+}
 assert.deepEqual([second.status, second.body.length], [304, 0]);
 
 // 길이를 알리지 않은 응답은 끝까지를 본문으로 본다
