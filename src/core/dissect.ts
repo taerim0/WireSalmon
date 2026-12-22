@@ -4,13 +4,70 @@ import type { RawPacket } from './reader.ts';
 import { headerLines, REQUEST_LINE, STATUS_LINE } from './httpline.ts';
 import type { Field, Packet, PacketInfo } from './types.ts';
 
-const f = (label: string, value: string | number, help?: string): Field => ({ label, value: String(value), help });
+const f = (label: string, value: string | number, help?: string, at?: [number, number]): Field => ({ label, value: String(value), help, at });
+/** 계층의 시작에서 센 위치를 패킷 전체에서 센 위치로 바꾼다 */
+const from =
+  (start: number) =>
+  (offset: number, length: number): [number, number] => [start + offset, start + offset + length];
+
+/** 줄마다 줄바꿈을 뺀 바이트 위치 */
+function lineSpans(d: Uint8Array, start: number, end: number): [number, number][] {
+  const lines: [number, number][] = [];
+  for (let i = start; i < end; ) {
+    const newline = d.indexOf(10, i);
+    const stop = newline < 0 || newline >= end ? end : newline;
+    lines.push([i, stop > i && d[stop - 1] === 13 ? stop - 1 : stop]);
+    i = stop + 1;
+  }
+  return lines;
+}
+
+/** 글자가 그대로 적힌 자리를 찾는다 */
+function findText(d: Uint8Array, text: string, start: number, end: number): [number, number] | undefined {
+  const bytes = new TextEncoder().encode(text);
+  for (let i = start; i + bytes.length <= end; i++) if (bytes.every((b, j) => d[i + j] === b)) return [i, i + bytes.length];
+  return undefined;
+}
 
 function need(d: Uint8Array, o: number, n: number) {
   if (o + n > d.length) throw new Error('truncated');
 }
 
 const pairKey = (kind: string, a: string, b: string) => `${kind}|${[a, b].sort().join('|')}`;
+
+/** 지나온 라우터 수. 수명은 보통 64·128·255에서 시작하므로 가장 가까운 위쪽 값에서 뺀다. 짐작하기 어려우면 undefined */
+function passedRouters(ttl: number): number | undefined {
+  const passed = [64, 128, 255].find((start) => start >= ttl)! - ttl;
+  return passed < 32 ? passed : undefined;
+}
+
+/** 주소의 종류. 설명은 언어별 사전(ip.addressHelp)에 있다. */
+function addressKind(address: string): keyof Messages['ip']['addressHelp'] {
+  if (address.includes(':')) {
+    if (address === '::') return 'none';
+    if (address === '::1') return 'self';
+    if (/^ff/.test(address)) return 'group';
+    if (/^fe[89ab]/.test(address)) return 'selfMade';
+    return /^f[cd]/.test(address) ? 'private6' : 'public';
+  }
+  const [a, b] = address.split('.').map(Number);
+  if (address === '0.0.0.0') return 'none';
+  if (address === '255.255.255.255') return 'everyone';
+  if (a >= 224 && a < 240) return 'group';
+  if (a === 127) return 'self';
+  if (a === 169 && b === 254) return 'selfMade';
+  if (a === 100 && b >= 64 && b < 128) return 'carrier';
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b < 32) ? 'private' : 'public';
+}
+
+/** 주소창에 입력하기보다 페이지가 불러오는 파일의 경로 */
+const PAGE_FILE = /\.(png|jpe?g|gif|svg|webp|ico|css|m?js|woff2?|ttf)(\?|$)/i;
+
+/** 설명에 보여 줄 전체 주소. 만들 수 없거나 너무 길면 undefined */
+function requestUrl(host: string | undefined, path: string): string | undefined {
+  const url = /^http:\/\//i.test(path) ? path : host && path.startsWith('/') ? `http://${host}${path}` : undefined;
+  return url && url.length <= 80 ? url : undefined;
+}
 
 /** 잘 알려진 포트의 프로토콜 이름. 하는 일 설명은 언어별 사전(ports)에 있다. */
 export const KNOWN_PORTS: Record<number, string> = {
@@ -47,7 +104,7 @@ const TRACE_TTL = 30;
 
 const ETHER_NAMES: Record<number, string> = { 0x0800: 'IPv4', 0x86dd: 'IPv6', 0x0806: 'ARP', 0x8100: 'VLAN', 0x88cc: 'LLDP' };
 const IP_PROTO: Record<number, string> = { 1: 'ICMP', 2: 'IGMP', 6: 'TCP', 17: 'UDP', 47: 'GRE', 50: 'ESP (IPsec)', 58: 'ICMPv6' };
-const TCP_FLAGS: [number, string][] = [
+export const TCP_FLAGS: [number, string][] = [
   [0x02, 'SYN'],
   [0x10, 'ACK'],
   [0x08, 'PSH'],
@@ -97,6 +154,7 @@ function tlsServerName(d: Uint8Array, o: number, end: number): string | undefine
 /** 주어진 언어로 패킷을 설명하는 해석기를 만든다 */
 export function createDissector(L: Messages) {
   const portText = (port: number) => (KNOWN_PORTS[port] ? `${port} (${KNOWN_PORTS[port]} · ${L.ports[port]})` : String(port));
+  const portHelp = (port: number) => (KNOWN_PORTS[port] ? L.packet.portKnownHelp(port, KNOWN_PORTS[port]) : L.packet.portOtherHelp);
   /** 쪼개진 패킷의 첫 조각이 어느 대화였는지 기억해 두었다가 뒷조각을 같은 대화에 넣는다 */
   const fragments = new Map<string, Pick<Packet, 'flowKey' | 'proto' | 'appLabel' | 'srcPort' | 'dstPort'>>();
   /** 지금 해석 중인 IP 패킷의 남은 수명 */
@@ -187,10 +245,10 @@ export function createDissector(L: Messages) {
       start: o,
       end: off,
       fields: [
-        f(m.dst, dst === 'ff:ff:ff:ff:ff:ff' ? m.toEveryone(dst) : dst, m.dstHelp),
-        f(m.src, src, m.srcHelp),
-        ...(vlan === undefined ? [] : [f(m.vlan, vlan, m.vlanHelp)]),
-        f(m.type, typeName, m.typeHelp),
+        f(m.dst, dst === 'ff:ff:ff:ff:ff:ff' ? m.toEveryone(dst) : dst, dst === 'ff:ff:ff:ff:ff:ff' ? m.dstAllHelp : d[o] & 1 ? m.dstGroupHelp : m.dstHelp, [o, o + 6]),
+        f(m.src, src, m.srcHelp, [o + 6, o + 12]),
+        ...(vlan === undefined ? [] : [f(m.vlan, vlan, m.vlanHelp, [off - 4, off - 2])]),
+        f(m.type, typeName, m.typeHelp, [off - 2, off]),
       ],
     });
     network(p, d, off, type);
@@ -198,6 +256,7 @@ export function createDissector(L: Messages) {
 
   function arp(p: Packet, d: Uint8Array, o: number) {
     const m = L.arp;
+    const at = from(o);
     need(d, o, 28);
     const op = u16(d, o + 6);
     const senderMac = mac(d, o + 8);
@@ -223,17 +282,20 @@ export function createDissector(L: Messages) {
       start: o,
       end: o + 28,
       fields: [
-        f(m.kind, op === 1 ? m.request : m.reply, m.kindHelp),
-        f(m.senderIp, senderIp),
-        f(m.senderMac, senderMac),
-        f(m.targetIp, targetIp),
-        f(m.targetMac, op === 1 ? m.unknownMac : targetMac),
+        f(m.kind, op === 1 ? m.request : m.reply, op === 1 ? m.requestHelp : m.replyHelp, at(6, 2)),
+        f(m.senderIp, senderIp, m.senderIpHelp, at(14, 4)),
+        f(m.senderMac, senderMac, m.senderMacHelp, at(8, 6)),
+        // 답변에서 이 칸은 찾는 상대가 아니라 질문했던 장비다
+        ...(op === 1
+          ? [f(m.targetIp, targetIp, m.targetIpHelp, at(24, 4)), f(m.targetMac, m.unknownMac, m.targetMacHelp, at(18, 6))]
+          : [f(m.receiverIp, targetIp, m.receiverIpHelp, at(24, 4)), f(m.receiverMac, targetMac, m.receiverMacHelp, at(18, 6))]),
       ],
     });
   }
 
   function ip4(p: Packet, d: Uint8Array, o: number) {
     const m = L.ip;
+    const at = from(o);
     need(d, o, 20);
     const ihl = (d[o] & 15) * 4;
     const total = u16(d, o + 2);
@@ -258,13 +320,13 @@ export function createDissector(L: Messages) {
       start: o,
       end: o + ihl,
       fields: [
-        f(m.src, src, m.srcHelp4),
-        f(m.dst, dst),
-        f(m.ttl, d[o + 8], L.packet.ttlHelp),
-        f(m.inner4, ipProto(proto), m.innerHelp),
-        f(m.totalLength, L.packet.bytes(total)),
-        f(m.fragment, fragOffset || moreFragments ? m.fragmentPiece(fragOffset, moreFragments) : flagsFrag & 0x4000 ? m.dontFragment : m.notFragmented, m.fragmentHelp),
-        f(m.id, u16(d, o + 4), m.idHelp),
+        f(m.src, src, m.addressHelp[addressKind(src)], at(12, 4)),
+        f(m.dst, dst, m.addressHelp[addressKind(dst)], at(16, 4)),
+        f(m.ttl, d[o + 8], L.packet.ttlHelp(passedRouters(d[o + 8])), at(8, 1)),
+        f(m.inner4, ipProto(proto), m.innerHelp, at(9, 1)),
+        f(m.totalLength, L.packet.bytes(total), m.totalLengthHelp, at(2, 2)),
+        f(m.fragment, fragOffset || moreFragments ? m.fragmentPiece(fragOffset, moreFragments) : flagsFrag & 0x4000 ? m.dontFragment : m.notFragmented, !fragOffset && !moreFragments && flagsFrag & 0x4000 ? m.dontFragmentHelp : m.fragmentHelp, at(6, 2)),
+        f(m.id, u16(d, o + 4), m.idHelp, at(4, 2)),
       ],
     });
     ttl = d[o + 8];
@@ -286,6 +348,7 @@ export function createDissector(L: Messages) {
 
   function ip6(p: Packet, d: Uint8Array, o: number) {
     const m = L.ip;
+    const at = from(o);
     need(d, o, 40);
     const payloadLen = u16(d, o + 4);
     let next = d[o + 6];
@@ -316,11 +379,12 @@ export function createDissector(L: Messages) {
       start: o,
       end: off,
       fields: [
-        f(m.src, src, m.srcHelp6),
-        f(m.dst, dst),
-        f(m.hopLimit, d[o + 7], L.packet.ttlHelp),
-        f(m.inner6, ipProto(next)),
-        f(m.payloadLength, L.packet.bytes(payloadLen)),
+        f(m.src, src, m.addressHelp[addressKind(src)], at(8, 16)),
+        f(m.dst, dst, m.addressHelp[addressKind(dst)], at(24, 16)),
+        f(m.hopLimit, d[o + 7], L.packet.ttlHelp(passedRouters(d[o + 7])), at(7, 1)),
+        // 확장 헤더가 끼어 있으면 마지막 확장 헤더에 적혀 있어 자리를 표시하지 않는다
+        f(m.inner6, ipProto(next), m.innerHelp, off === o + 40 ? at(6, 1) : undefined),
+        f(m.payloadLength, L.packet.bytes(payloadLen), m.payloadLengthHelp, at(4, 2)),
       ],
     });
     if (laterFragment) {
@@ -339,6 +403,7 @@ export function createDissector(L: Messages) {
 
   function icmp(p: Packet, d: Uint8Array, o: number, end: number, v6: boolean) {
     const m = L.icmp;
+    const at = from(o);
     need(d, o, 8);
     const type = d[o];
     const isEcho = v6 ? type === 128 || type === 129 : type === 0 || type === 8;
@@ -378,16 +443,17 @@ export function createDissector(L: Messages) {
       start: o,
       end,
       fields: [
-        f(m.type, `${type} — ${meaning}`),
-        f(m.code, d[o + 1]),
-        ...(isEcho ? [f(m.id, u16(d, o + 4), m.idHelp), f(m.seq, u16(d, o + 6), m.seqHelp)] : []),
-        ...(about ? [f(m.about, about, m.aboutHelp)] : []),
+        f(m.type, `${type} — ${meaning}`, m.typeHelp, at(0, 1)),
+        f(m.code, d[o + 1], m.codeHelp, at(1, 1)),
+        ...(isEcho ? [f(m.id, u16(d, o + 4), m.idHelp, at(4, 2)), f(m.seq, u16(d, o + 6), m.seqHelp, at(6, 2))] : []),
+        ...(about ? [f(m.about, about, m.aboutHelp, [inner, end])] : []),
       ],
     });
   }
 
   function tcp(p: Packet, d: Uint8Array, o: number, end: number, wireEnd: number) {
     const m = L.tcp;
+    const at = from(o);
     need(d, o, 20);
     const sp = u16(d, o);
     const dp = u16(d, o + 2);
@@ -414,13 +480,13 @@ export function createDissector(L: Messages) {
       start: o,
       end: headerEnd,
       fields: [
-        f(m.srcPort, portText(sp), L.packet.portHelp),
-        f(m.dstPort, portText(dp)),
-        f(m.flags, flagNames.join(' + ') || L.packet.none, m.flagsHelp),
-        f(m.seq, seq, m.seqHelp),
-        f(m.ack, flags & 0x10 ? ack : L.packet.none, m.ackHelp),
-        f(m.window, u16(d, o + 14), m.windowHelp),
-        f(m.payload, L.packet.bytes(sentLen)),
+        f(m.srcPort, portText(sp), portHelp(sp), at(0, 2)),
+        f(m.dstPort, portText(dp), portHelp(dp), at(2, 2)),
+        f(m.flags, flagNames.join(' + ') || L.packet.none, flagNames.map((name) => m.flagHelp[name]).filter(Boolean).join(' ') || m.flagsHelp, at(13, 1)),
+        f(m.seq, seq, m.seqHelp, at(4, 4)),
+        f(m.ack, flags & 0x10 ? ack : L.packet.none, flags & 0x10 ? m.ackHelp(ack) : m.noAckHelp, at(8, 4)),
+        f(m.window, u16(d, o + 14), m.windowHelp, at(14, 2)),
+        f(m.payload, L.packet.bytes(sentLen), sentLen ? m.payloadHelp : m.noPayloadHelp, payload.length ? [headerEnd, end] : undefined),
       ],
     });
     if (payload.length === 0) {
@@ -438,6 +504,7 @@ export function createDissector(L: Messages) {
 
   function udp(p: Packet, d: Uint8Array, o: number, end: number) {
     const m = L.udp;
+    const at = from(o);
     need(d, o, 8);
     const sp = u16(d, o);
     const dp = u16(d, o + 2);
@@ -456,7 +523,7 @@ export function createDissector(L: Messages) {
       role: m.role,
       start: o,
       end: bodyStart,
-      fields: [f(m.srcPort, portText(sp), L.packet.portHelp), f(m.dstPort, portText(dp)), f(m.length, L.packet.bytes(u16(d, o + 4)))],
+      fields: [f(m.srcPort, portText(sp), portHelp(sp), at(0, 2)), f(m.dstPort, portText(dp), portHelp(dp), at(2, 2)), f(m.length, L.packet.bytes(u16(d, o + 4)), m.lengthHelp, at(4, 2))],
     });
     if (end <= bodyStart) {
       if (sentLen > 0) labelByPort(p, sentLen);
@@ -500,7 +567,7 @@ export function createDissector(L: Messages) {
       role: role ?? (known && port !== undefined ? m.roleKnown(known, L.ports[port]) : m.roleUnknown),
       start: o,
       end,
-      fields: [f(m.length, L.packet.bytes(end - o)), f(m.preview, printable(d.subarray(o, end)), m.previewHelp)],
+      fields: [f(m.length, L.packet.bytes(end - o), m.lengthHelp, [o, end]), f(m.preview, printable(d.subarray(o, end)), m.previewHelp, [o, end])],
     });
   }
 
@@ -538,7 +605,7 @@ export function createDissector(L: Messages) {
     const rcode = flags & 15;
     const qd = u16(d, o + 4);
     const an = u16(d, o + 6);
-    const fields: Field[] = [f(m.kind, response ? m.response : m.query), f(m.id, `0x${hex(u16(d, o), 4)}`, m.idHelp)];
+    const fields: Field[] = [f(m.kind, response ? m.response : m.query, response ? m.responseKindHelp : m.queryKindHelp, [o + 2, o + 4]), f(m.id, `0x${hex(u16(d, o), 4)}`, m.idHelp, [o, o + 2])];
     p.proto = label;
     p.appLabel = label;
     p.info = { dns: { response, rcode, answers: an } };
@@ -552,12 +619,13 @@ export function createDissector(L: Messages) {
       for (let i = 0; i < qd; i++) {
         const [name, next] = dnsName(d, off, o, end);
         const type = u16(d, next);
+        const asked: [number, number] = [off, next + 4];
         off = next + 4;
         if (i === 0) {
           qname = name;
           qtype = type;
         }
-        fields.push(f(m.query, m.questionValue(name, dnsType(type)), m.questionHelp));
+        fields.push(f(m.query, m.questionValue(name, dnsType(type)), name && (type === 1 || type === 28) ? m.addressQuestionHelp(name) : m.questionHelp, asked));
       }
       for (let i = 0; i < an; i++) {
         const [name, next] = dnsName(d, off, o, end);
@@ -578,13 +646,13 @@ export function createDissector(L: Messages) {
           answers.push(value);
           (p.names ??= []).push([value, qname || name]);
         }
-        fields.push(f(m.response, m.answerValue(name, value, DNS_TYPES[type] ?? String(type), ttl), m.answerHelp));
+        fields.push(f(m.response, m.answerValue(name, value, DNS_TYPES[type] ?? String(type), ttl), m.answerHelp(ttl), [off, rd + rdLen]));
         off = rd + rdLen;
       }
     } catch {
       p.truncated = true;
     }
-    if (response && rcode) fields.push(f(m.result, rcode === 3 ? m.nxdomain : m.errorCode(rcode)));
+    if (response && rcode) fields.push(f(m.result, rcode === 3 ? m.nxdomain : m.errorCode(rcode), rcode === 3 ? m.nxdomainHelp : m.errorHelp, [o + 3, o + 4]));
     p.host = qname || undefined;
     if (!response) p.summary = m.ask(qname, m.types[qtype] ?? m.info);
     else if (rcode === 3) p.summary = m.noSuchName(qname);
@@ -597,11 +665,13 @@ export function createDissector(L: Messages) {
 
   function dhcp(p: Packet, d: Uint8Array, o: number, end: number) {
     const m = L.dhcp;
+    const at = from(o);
     need(d, o, 240);
     const op = d[o];
     const xid = u32(d, o + 4);
     const yourIp = ipv4(d, o + 16);
     let type = 0;
+    let typeAt: [number, number] | undefined;
     const extra: Field[] = [];
     for (let i = o + 240; i + 1 < end; ) {
       const code = d[i];
@@ -613,13 +683,17 @@ export function createDissector(L: Messages) {
       const len = d[i + 1];
       const v = i + 2;
       if (v + len > end) break;
-      if (code === 53) type = d[v];
-      else if (code === 50) extra.push(f(m.wanted, ipv4(d, v)));
-      else if (code === 1) extra.push(f(m.mask, ipv4(d, v), m.maskHelp));
-      else if (code === 3) extra.push(f(m.router, ipv4(d, v), m.routerHelp));
-      else if (code === 6) extra.push(f(m.dnsServer, ipv4(d, v)));
-      else if (code === 51) extra.push(f(m.lease, m.leaseValue(u32(d, v)), m.leaseHelp));
-      else if (code === 12) extra.push(f(m.hostname, utf8(d.subarray(v, v + len))));
+      const option: [number, number] = [i, v + len];
+      if (code === 53) {
+        type = d[v];
+        typeAt = option;
+      }
+      else if (code === 50) extra.push(f(m.wanted, ipv4(d, v), m.wantedHelp, option));
+      else if (code === 1) extra.push(f(m.mask, ipv4(d, v), m.maskHelp(ipv4(d, v) === '255.255.255.0'), option));
+      else if (code === 3) extra.push(f(m.router, ipv4(d, v), m.routerHelp, option));
+      else if (code === 6) extra.push(f(m.dnsServer, ipv4(d, v), m.dnsServerHelp, option));
+      else if (code === 51) extra.push(f(m.lease, m.leaseValue(u32(d, v)), m.leaseHelp(u32(d, v) !== 0xffffffff && u32(d, v) % 3600 === 0 ? u32(d, v) / 3600 : undefined), option));
+      else if (code === 12) extra.push(f(m.hostname, utf8(d.subarray(v, v + len)), m.hostnameHelp, option));
       i = v + len;
     }
     const name = DHCP_TYPES[type] ?? '?';
@@ -639,10 +713,10 @@ export function createDissector(L: Messages) {
       start: o,
       end,
       fields: [
-        f(m.message, `${name} — ${meaning}`),
-        f(m.xid, `0x${hex(xid, 8)}`, m.xidHelp),
-        f(m.mac, mac(d, o + 28)),
-        ...(yourIp === '0.0.0.0' ? [] : [f(m.assigned, yourIp)]),
+        f(m.message, `${name} — ${meaning}`, m.messageHelp, typeAt),
+        f(m.xid, `0x${hex(xid, 8)}`, m.xidHelp, at(4, 4)),
+        f(m.mac, mac(d, o + 28), m.macHelp, at(28, 6)),
+        ...(yourIp === '0.0.0.0' ? [] : [f(m.assigned, yourIp, m.assignedHelp, at(16, 4))]),
         ...extra,
       ],
     });
@@ -661,6 +735,9 @@ export function createDissector(L: Messages) {
     if (!req && !res) return false;
     const headEnd = text.search(/\r?\n\r?\n/);
     const headers = headerLines((headEnd < 0 ? text : text.slice(0, headEnd)).split(/\r?\n/).slice(1));
+    const lines = lineSpans(d, o, end);
+    const blank = lines.findIndex(([a, b]) => a === b);
+    const headerSpans = lines.slice(1, blank < 0 ? undefined : blank).filter(([a, b]) => d.subarray(a, b).indexOf(58) > 0);
     const fields: Field[] = [];
     p.proto = 'HTTP';
     p.appLabel = 'HTTP';
@@ -669,20 +746,21 @@ export function createDissector(L: Messages) {
       const what = m.methods[method] ?? method;
       p.host = headers.find(([k]) => k.toLowerCase() === 'host')?.[1];
       p.info = { http: { method, path } };
+      const url = requestUrl(p.host, path);
       p.summary = m.request(method, path.length > 60 ? `${path.slice(0, 60)}…` : path, what, path === '/');
-      fields.push(f(m.method, `${method} — ${what}`, m.methodHelp));
-      fields.push(f(m.path, path, m.pathHelp));
+      fields.push(f(m.method, `${method} — ${what}`, method === 'GET' ? (PAGE_FILE.test(path) ? m.getFileHelp : m.getHelp(url)) : (m.methodHelp[method] ?? m.otherMethodHelp), [o, o + method.length]));
+      fields.push(f(m.path, path, path === '/' ? m.rootHelp : m.pathHelp(url), [o + method.length + 1, o + method.length + 1 + path.length]));
     } else if (res) {
       const [, status, reason] = res;
       const meaning = m.status[status] ?? m.statusClass(status[0]);
       p.info = { http: { status: Number(status), reason } };
       p.summary = `${status} ${reason} — ${meaning}`;
-      fields.push(f(m.statusLabel, `${status} ${reason} — ${meaning}`, m.statusHelp));
+      fields.push(f(m.statusLabel, `${status} ${reason} — ${meaning}`, m.statusHelp[status[0]], [o + 9, lines[0][1]]));
     }
-    for (const [k, v] of headers) fields.push(f(k, v.length > 200 ? `${v.slice(0, 200)}…` : v, m.headerHelp[k.toLowerCase()]));
+    for (const [i, [k, v]] of headers.entries()) fields.push(f(k, v.length > 200 ? `${v.slice(0, 200)}…` : v, m.headerHelp[k.toLowerCase()] ?? m.otherHeaderHelp, headerSpans[i]));
     if (headEnd >= 0) {
       const body = text.slice(headEnd).replace(/^\s+/, '');
-      if (body) fields.push(f(m.body, body.length > 300 ? `${body.slice(0, 300)}…` : body, m.bodyHelp));
+      if (body) fields.push(f(m.body, body.length > 300 ? `${body.slice(0, 300)}…` : body, m.bodyHelp, blank < 0 ? undefined : [Math.min(lines[blank][1] + (d[lines[blank][1]] === 13 ? 2 : 1), end), end]));
     }
     p.layers.push({ id: 'http', brief: startLine.slice(0, 80), name: 'HTTP', osi: m.osi, role: m.role, start: o, end, fields });
     return true;
@@ -692,8 +770,8 @@ export function createDissector(L: Messages) {
     const m = L.tls;
     const isRecord = (i: number) => i + 5 <= end && d[i] >= 20 && d[i] <= 23 && d[i + 1] === 3 && d[i + 2] <= 4;
     if (!isRecord(o)) return false;
-    /** [프로토콜 용어, 쉬운 설명] */
-    const messages: [string, string][] = [];
+    /** [프로토콜 용어, 쉬운 설명, 바이트 위치] */
+    const messages: [string, string, [number, number]][] = [];
     let sni: string | undefined;
     // Change Cipher Spec 뒤의 핸드셰이크 메시지는 암호화되어 있어 종류를 읽을 수 없다
     let encrypted = false;
@@ -702,19 +780,20 @@ export function createDissector(L: Messages) {
     while (isRecord(i) && messages.length < 8) {
       const type = d[i];
       const len = u16(d, i + 3);
+      const record: [number, number] = [i, Math.min(i + 5 + len, end)];
       if (type === 22) {
         const kind = d[i + 5];
         const bodyLen = (d[i + 6] << 16) | u16(d, i + 7);
         if (!encrypted && TLS_HANDSHAKE[kind] && bodyLen + 4 <= len) {
-          messages.push([TLS_HANDSHAKE[kind], m.handshake[kind]]);
+          messages.push([TLS_HANDSHAKE[kind], m.handshake[kind], [i + 5, Math.min(i + 9 + bodyLen, end)]]);
           if (kind === 1) sni = tlsServerName(d, i + 5, Math.min(end, i + 5 + len));
           if (kind === 1 || kind === 2) info.tlsHello ??= kind === 1 ? 'client' : 'server';
-        } else messages.push(['Handshake', m.encryptedHandshake]);
+        } else messages.push(['Handshake', m.encryptedHandshake, record]);
       } else {
         // 암호화되기 전의 경고는 2바이트(심각도, 사유)라서 읽을 수 있다
         if (type === 20) encrypted = true;
         if (type === 21 && len === 2 && i + 7 <= end) info.tlsAlert = { fatal: d[i + 5] === 2, code: d[i + 6] };
-        messages.push([TLS_RECORDS[type], m.records[type]]);
+        messages.push([TLS_RECORDS[type], m.records[type], record]);
       }
       i += 5 + len;
     }
@@ -736,9 +815,9 @@ export function createDissector(L: Messages) {
       start: o,
       end,
       fields: [
-        f(m.version, TLS_VERSIONS[u16(d, o + 1)] ?? '?', m.versionHelp),
-        ...messages.map(([name, meaning]) => f(m.message, `${name} — ${meaning}`)),
-        ...(sni ? [f(m.sni, sni, m.sniHelp)] : []),
+        f(m.version, TLS_VERSIONS[u16(d, o + 1)] ?? '?', m.versionHelp, [o + 1, o + 3]),
+        ...messages.map(([name, meaning, at]) => f(m.message, `${name} — ${meaning}`, m.messageHelp[name] ?? m.otherMessageHelp, at)),
+        ...(sni ? [f(m.sni, sni, m.sniHelp, findText(d, sni, o, end))] : []),
       ],
     });
     return true;

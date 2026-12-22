@@ -11,13 +11,13 @@ Wireshark shows you one packet per line. A beginner wants to know *what just hap
 ## What it does
 
 - **Conversations, not packet lines** — packets are grouped into exchanges such as "name lookup: example.com" or "encrypted web traffic: example.com".
-- **Sequence diagram** — each conversation is drawn as arrows between the two sides. TCP is split into opening the connection, exchanging data and closing it. The diagram can be saved as a PNG or copied to paste into notes.
+- **Whole flow** — each conversation is drawn as speech bubbles between the two sides, with TCP split into opening the connection, exchanging data and closing it. Signal counts such as SYN 2 · ACK 10 sit on top; select one to light up just those packets. Select a packet and it opens in place. The conversation can also be saved or copied as a PNG diagram for notes.
 - **Share as link** — one conversation can be packed into a link, so whoever opens it sees the same flow with nothing to install. Contents are left out by default; addresses, ports, times and TCP signals remain. Links over 8,000 characters are not offered, since messengers may cut them.
 - **Plain-language explanations** — `[SYN, ACK] Seq=0 Ack=1` becomes *"② connection accepted — 'sure, I'm ready too'"*.
-- **Diagnosis** — each conversation says what went wrong and the usual causes: connection refused, no answer, an abrupt reset, resent data, a name that does not exist, a DNS server that stays silent, HTTP errors, unanswered pings. Conversations with problems are marked in the list and can be filtered.
+- **Diagnosis** — each conversation says what went wrong and the usual causes: connection refused, no answer, an abrupt reset, resent data, a name that does not exist, a DNS server that stays silent, HTTP errors, unanswered pings. Conversations with problems are marked in the list, and captures with many conversations can be filtered down to them.
 - **Where the time went** — a conversation is split into name lookup, connecting, encryption hello, waiting for the server and receiving the response, with the slow part pointed out.
 - **HTTP messages** — for unencrypted HTTP, pieces that arrived in separate packets are joined into whole requests and responses, with links back to the packets that carried the headers and the body. Handles out-of-order and resent pieces, Content-Length and chunked bodies, and says so when a body is incomplete. Compressed bodies are not decoded.
-- **Envelope view** — Ethernet → IP → TCP → HTTP shown as nested envelopes, with a description for every field. Hover an envelope to highlight its bytes in the hex dump.
+- **One at a time** — step through a conversation packet by packet, with the packets before and after it in view. In both views a packet opens into its Ethernet → IP → TCP → HTTP layers, one layer at a time, with fields explained using the value in that packet. Select a field to see the bytes it is written in, or a byte to see which field it belongs to.
 - **Korean and English** — switch languages from the top bar at any time, even with a capture open. The choice is remembered, and the first visit follows the browser language.
 - **Three ways in** — built-in samples, `.pcap` / `.pcapng` files (drag and drop), or live capture.
 

@@ -8,12 +8,11 @@ import { Session } from '../core/session.ts';
 import { httpConversation } from '../core/stream.ts';
 import type { Flow } from '../core/types.ts';
 import { LOCALE_NAMES, LOCALES, type Locale, type Messages } from '../i18n/index.ts';
-import { PacketDetail } from './Detail.tsx';
 import { Home } from './Home.tsx';
 import { HttpMessages } from './Messages.tsx';
-import { initialLocale, LocaleContext, saveLocale } from './locale.ts';
+import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
-import { FlowList, FlowView, PacketTable } from './views.tsx';
+import { FlowList, PacketTable, PAGE, ShareView, StepView, Verdict, WholeFlow } from './views.tsx';
 
 interface CaptureInterface {
   id: string;
@@ -35,11 +34,11 @@ function errorText(error: AppError, L: Messages): string {
   return L.errors[error.key];
 }
 
-function sourceText(source: Source, L: Messages): string {
-  if (source.kind === 'sample') return L.ui.sourceSample(L.samples[source.id]?.title ?? source.id);
-  if (source.kind === 'shared') return L.share.source;
-  return source.kind === 'file' ? L.ui.sourceFile(source.name) : L.ui.sourceLive(source.name);
-}
+/** 대화가 이보다 많으면 목록에 검색과 필터를 둔다 */
+const MANY_FLOWS = 10;
+
+/** all은 전체 흐름, one은 하나씩 보기다 */
+type Tab = 'all' | 'one' | 'messages' | 'packets' | 'share';
 
 /** 주소에는 다시 만들 수 있는 샘플 ID만 남긴다. 파일과 실시간 캡처는 저장하지 않는다. (공유 링크는 사용자가 직접 복사할 때만 만든다) */
 function setSampleLocation(id: string | null) {
@@ -59,7 +58,9 @@ export function App() {
   const [error, setError] = useState<AppError | null>(null);
   const [flowId, setFlowId] = useState<number | null>(null);
   const [packetNo, setPacketNo] = useState<number | null>(null);
-  const [tab, setTab] = useState<'flow' | 'messages' | 'packets'>('flow');
+  const [tab, setTab] = useState<Tab>('all');
+  /** "더 보기"로 늘린 패킷 수. 그 대화에만 적용된다. */
+  const [extended, setExtended] = useState({ flow: -1, limit: PAGE });
   const [query, setQuery] = useState('');
   const [appFilter, setAppFilter] = useState<string | null>(null);
   const [problemsOnly, setProblemsOnly] = useState(false);
@@ -69,6 +70,7 @@ export function App() {
   const [running, setRunning] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const openMenu = useRef<HTMLDivElement>(null);
   /** 공유 링크를 푸는 동안 다른 캡처를 열면 늦게 끝난 결과를 버리기 위한 번호 */
   const loadRequest = useRef(0);
   /** 샘플을 보고 돌아왔을 때 첫 화면에서 보던 자리 */
@@ -179,10 +181,13 @@ export function App() {
     socket.current?.close();
     if (!sessionRef.current) homeScroll.current = window.scrollY;
     sessionRef.current = session;
+    openMenu.current?.hidePopover();
     setSource(from);
     setError(null);
     setFlowId(null);
     setPacketNo(null);
+    setTab('all');
+    setExtended({ flow: -1, limit: PAGE });
     setQuery('');
     setAppFilter(null);
     setProblemsOnly(false);
@@ -249,6 +254,13 @@ export function App() {
     };
   }
 
+  /** 표나 메시지에서 고른 패킷을 그 대화 안에서 펼친다 */
+  function openPacket(no: number, inFlow: number | null) {
+    setFlowId(inFlow);
+    setPacketNo(no);
+    setTab('all');
+  }
+
   const session = sessionRef.current;
   const atHome = !session;
 
@@ -296,7 +308,11 @@ export function App() {
   const packet = picked && picked.flowId === flow?.id ? picked : null;
   // 내용을 뺀 공유 링크처럼 읽을 메시지가 없으면 탭을 보이지 않는다
   const hasMessages = flow?.app === 'HTTP' && httpConversation(flow).exchanges.length > 0;
-  const view = tab === 'messages' && !hasMessages ? 'flow' : tab;
+  const view = tab === 'messages' && !hasMessages ? 'all' : tab;
+  // 다른 탭에서 고른 패킷이 뒤쪽에 있으면 거기까지 그린다
+  const at = packet && flow ? flow.packets.indexOf(packet) + 1 : 0;
+  const limit = Math.max(flow && extended.flow === flow.id ? extended.limit : PAGE, Math.ceil(at / PAGE) * PAGE);
+  const manyFlows = (session?.flows.length ?? 0) > MANY_FLOWS;
   const count = (n: number) => n.toLocaleString(L.tag);
 
   return (
@@ -315,59 +331,55 @@ export function App() {
           </button>
           <input ref={fileInput} type="file" accept=".pcap,.pcapng,.cap" hidden onChange={(e) => void openFile(e.target.files?.[0])} />
           {/* 첫 화면에는 같은 버튼이 본문에 있다 */}
-          {session && (
+          {source && (
             <>
-              <select
-                id="sample-menu"
-                className="btn"
-                value=""
-                onChange={(e) => selectSample(e.target.value)}
-                aria-label={L.ui.openSample}
-              >
-                <option value="" disabled>
-                  {L.ui.openSample}
-                </option>
-                {SAMPLE_STEPS.map((step) => (
-                  <optgroup key={step} label={L.sampleSteps[step].name}>
-                    {COURSE.filter((s) => s.step === step).map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {L.samples[s.id].title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <button className="btn" onClick={() => fileInput.current?.click()}>
-                {L.ui.openFile}
+              <CaptureInfo source={source} running={running} onOpen={selectSample} />
+              {running && (
+                <button className="btn danger" onClick={() => socket.current?.close()}>
+                  {L.ui.liveStop}
+                </button>
+              )}
+              <button className="btn" popoverTarget="open-menu">
+                {L.ui.openOther}
               </button>
-              <span className="live">
-                <select id="capture-interface" value={iface} onChange={(e) => setIface(e.target.value)} disabled={!interfaces || running} aria-label={L.ui.interfaceLabel}>
-                  {interfaces ? (
-                    interfaces.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.name}
-                        {i.address ? ` (${i.address})` : ''}
-                      </option>
-                    ))
-                  ) : (
-                    <option>{L.ui.liveUnavailable}</option>
-                  )}
+              <div id="open-menu" popover="auto" className="open-menu" ref={openMenu}>
+                <select id="sample-menu" className="btn" value="" onChange={(e) => selectSample(e.target.value)} aria-label={L.ui.openSample}>
+                  <option value="" disabled>
+                    {L.ui.openSample}
+                  </option>
+                  {SAMPLE_STEPS.map((step) => (
+                    <optgroup key={step} label={L.sampleSteps[step].name}>
+                      {COURSE.filter((s) => s.step === step).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {L.samples[s.id].title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
-                {running ? (
-                  <button className="btn danger" onClick={() => socket.current?.close()}>
-                    {L.ui.liveStop}
-                  </button>
+                <button className="btn" onClick={() => fileInput.current?.click()}>
+                  {L.ui.openFile}
+                </button>
+                {interfaces?.length ? (
+                  <>
+                    <select id="capture-interface" value={iface} onChange={(e) => setIface(e.target.value)} disabled={running} aria-label={L.ui.interfaceLabel}>
+                      {interfaces.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.name}
+                          {i.address ? ` (${i.address})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="btn" onClick={startLive} disabled={running}>
+                      {L.ui.liveStart}
+                    </button>
+                  </>
                 ) : (
-                  <button className="btn primary" onClick={startLive} disabled={!interfaces?.length} title={interfaces ? '' : L.ui.liveHint}>
-                    {L.ui.liveStart}
-                  </button>
+                  <p className="muted">
+                    {L.ui.liveUnavailable}. {L.ui.liveHint}
+                  </p>
                 )}
-              </span>
-              <span className="source">
-                {running && <span className="dot" />}
-                {source && sourceText(source, L)}
-                {` · ${L.ui.counts(count(session.packets.length), count(session.flows.length))}`}
-              </span>
+              </div>
             </>
           )}
           <button className="btn theme" onClick={toggleTheme} aria-label={theme === 'dark' ? L.ui.toLight : L.ui.toDark} title={theme === 'dark' ? L.ui.toLight : L.ui.toDark}>
@@ -383,76 +395,140 @@ export function App() {
         </header>
 
         {error && <div className="error">{errorText(error, L)}</div>}
-        {source?.kind === 'shared' && (
-          <div className="sample-note">
-            <b>{L.share.source}</b> {source.headersOnly ? L.share.receivedHeaders : L.share.receivedFull}
-          </div>
-        )}
-        {source?.kind === 'sample' && L.samples[source.id] && (
-          <div className="sample-note">
-            <b>{L.ui.samplePoint}</b> {L.samples[source.id].description}
-          </div>
-        )}
 
         {!session ? (
           <Home onOpenFile={() => fileInput.current?.click()} live={{ interfaces, iface, onIface: setIface, onStart: startLive }} />
         ) : (
           <main className="panes">
-            <aside className="pane flows">
-              <div className="filters">
-                <input id="flow-search" type="search" placeholder={L.ui.search} value={query} onChange={(e) => setQuery(e.target.value)} />
-                <div className="chips">
-                  {problems.size > 0 && (
-                    <button className={`chip problem ${problemsOnly ? 'on' : ''}`} onClick={() => setProblemsOnly(!problemsOnly)}>
-                      ⚠ {L.ui.problems(problems.size)}
-                    </button>
-                  )}
-                  {apps.map(([app, n]) => (
-                    <button key={app} className={`chip ${appFilter === app ? 'on' : ''}`} onClick={() => setAppFilter(appFilter === app ? null : app)}>
-                      {app} {n}
-                    </button>
-                  ))}
+            <aside className="card flows">
+              {manyFlows && (
+                <div className="filters">
+                  <input id="flow-search" type="search" placeholder={L.ui.search} value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <div className="chips">
+                    {problems.size > 0 && (
+                      <button className="chip problem" onClick={() => setProblemsOnly(!problemsOnly)} aria-pressed={problemsOnly}>
+                        ! {L.ui.problems(problems.size)}
+                      </button>
+                    )}
+                    {apps.map(([app, n]) => (
+                      <button key={app} className="chip" onClick={() => setAppFilter(appFilter === app ? null : app)} aria-pressed={appFilter === app}>
+                        {app} {n}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-              <FlowList flows={flows} names={session.names} t0={session.t0} problems={problems} selected={flow?.id ?? null} onSelect={(id) => {
+              )}
+              <FlowList
+                flows={flows}
+                names={session.names}
+                t0={session.t0}
+                problems={problems}
+                selected={flow?.id ?? null}
+                onSelect={(id) => {
                   setFlowId(id);
-                  if (tab === 'packets') setTab('flow');
+                  setPacketNo(null);
+                  if (tab === 'packets') setTab('all');
                 }}
               />
             </aside>
 
-            <section className="pane center">
-              <nav className="tabs">
-                <button className={view === 'flow' ? 'on' : ''} onClick={() => setTab('flow')}>
-                  {L.ui.tabFlow}
-                </button>
-                {hasMessages && (
-                  <button className={view === 'messages' ? 'on' : ''} onClick={() => setTab('messages')}>
-                    {L.ui.tabMessages}
+            <section className="center">
+              <div className="card center-head">
+                <div>
+                  <h1>{view === 'packets' ? L.ui.allPackets : flow ? flowTitle(flow, session.names, L) : ''}</h1>
+                  {flow && view !== 'packets' && <Verdict key={flow.id} flow={flow} names={session.names} now={session.lastTs} />}
+                </div>
+                <div className="views" role="group" aria-label={L.ui.views}>
+                  <span className="switch">
+                    <button aria-pressed={view === 'all'} onClick={() => setTab('all')}>
+                      {L.ui.viewAll}
+                    </button>
+                    <button aria-pressed={view === 'one'} onClick={() => setTab('one')}>
+                      {L.ui.viewOne}
+                    </button>
+                  </span>
+                  {hasMessages && (
+                    <button aria-pressed={view === 'messages'} onClick={() => setTab('messages')}>
+                      {L.ui.tabMessages}
+                    </button>
+                  )}
+                  <button aria-pressed={view === 'packets'} onClick={() => setTab('packets')}>
+                    {L.ui.tabPackets(count(packets.length))}
                   </button>
-                )}
-                <button className={view === 'packets' ? 'on' : ''} onClick={() => setTab('packets')}>
-                  {L.ui.tabPackets(count(packets.length))}
-                </button>
-              </nav>
-              {view === 'messages' && flow ? (
-                <HttpMessages flow={flow} selected={packet?.no ?? null} onSelect={setPacketNo} />
-              ) : view === 'flow' ? (
-                flow ? (
-                  <FlowView key={flow.id} flow={flow} raws={session.rawsOf(flow)} names={session.names} now={session.lastTs} selected={packet?.no ?? null} onSelect={setPacketNo} />
-                ) : (
-                  <p className="empty">{running ? L.ui.waiting : L.ui.noMatch}</p>
-                )
+                  <button aria-pressed={view === 'share'} onClick={() => setTab('share')}>
+                    {L.ui.tabShare}
+                  </button>
+                </div>
+              </div>
+              {view === 'packets' ? (
+                <PacketTable packets={packets} t0={session.t0} selected={packet?.no ?? null} onSelect={(p) => openPacket(p.no, p.flowId ?? null)} />
+              ) : !flow ? (
+                <p className="empty">{running ? L.ui.waiting : L.ui.noMatch}</p>
+              ) : view === 'messages' ? (
+                <HttpMessages flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
+              ) : view === 'share' ? (
+                <ShareView flow={flow} raws={session.rawsOf(flow)} names={session.names} limit={limit} />
               ) : (
-                <PacketTable packets={packets} t0={session.t0} selected={packet?.no ?? null} onSelect={(p) => (setPacketNo(p.no), setFlowId(p.flowId ?? null))} />
+                <div className="flow-view" key={`${flow.id}-${view}`}>
+                  {view === 'one' ? (
+                    <StepView flow={flow} names={session.names} selected={packet} onSelect={setPacketNo} />
+                  ) : (
+                    <WholeFlow
+                      flow={flow}
+                      names={session.names}
+                      limit={limit}
+                      onLimit={(next) => setExtended({ flow: flow.id, limit: next })}
+                      selected={packet?.no ?? null}
+                      onSelect={setPacketNo}
+                    />
+                  )}
+                </div>
               )}
             </section>
-
-            <aside className="pane detail">{packet ? <PacketDetail packet={packet} t0={session.t0} /> : <p className="empty">{L.ui.pickPacket}</p>}</aside>
           </main>
         )}
       </div>
     </LocaleContext.Provider>
+  );
+}
+
+/** 지금 보는 캡처가 무엇인지. 샘플이면 볼 것을 알려 주고 앞뒤 샘플로 갈 수 있다. */
+function CaptureInfo({ source, running, onOpen }: { source: Source; running: boolean; onOpen: (id: string) => void }) {
+  const L = useMessages();
+  if (source.kind === 'shared') {
+    return (
+      <p className="capture-info">
+        <b>{L.share.source}</b>
+        <span className="muted">{source.headersOnly ? L.share.receivedHeaders : L.share.receivedFull}</span>
+      </p>
+    );
+  }
+  if (source.kind !== 'sample') {
+    return (
+      <p className="capture-info">
+        {running && <span className="dot" />}
+        <b>{source.kind === 'file' ? L.ui.sourceFile(source.name) : L.ui.sourceLive(source.name)}</b>
+      </p>
+    );
+  }
+  const { title, description } = L.samples[source.id];
+  // 예시 캡처처럼 목록에 없는 샘플은 -1이라 다음이 첫 샘플이 된다
+  const at = COURSE.findIndex((sample) => sample.id === source.id);
+  const before = COURSE[at - 1];
+  const after = COURSE[at + 1];
+  return (
+    <>
+      <p className="capture-info">
+        <b>{title}</b> <span className="muted">{at < 0 ? L.ui.exampleCapture : `${at + 1} / ${COURSE.length}`}</span>
+        <span className="muted">{description}</span>
+      </p>
+      <button className="btn" onClick={() => onOpen(before.id)} disabled={!before}>
+        {L.ui.prevSample}
+      </button>
+      <button className="btn primary" onClick={() => onOpen(after.id)} disabled={!after}>
+        {L.ui.nextSample}
+      </button>
+    </>
   );
 }
 

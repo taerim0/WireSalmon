@@ -19,32 +19,36 @@ interface Theme {
   soft: string;
   out: string;
   back: string;
+  onColor: string;
   font: string;
+}
+
+/** 색 이름은 테마에 따라 값이 달라지므로, 화면에 한 번 입혀 보고 계산된 색을 읽는다 */
+function resolveColor(color: string, app = ''): string {
+  const probe = document.createElement('span');
+  probe.dataset.app = app;
+  probe.style.color = color;
+  probe.hidden = true;
+  document.body.append(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
 }
 
 /** 지금 화면의 색과 글꼴을 그대로 쓴다 */
 function theme(): Theme {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim();
-  return { bg: v('--panel'), text: v('--text'), muted: v('--muted'), line: v('--line'), soft: v('--bg'), out: v('--accent'), back: '#5b8def', font: getComputedStyle(document.body).fontFamily };
-}
-
-const badgeColors = new Map<string, string>();
-/** 배지 색은 CSS에 정해 둔 것을 읽어 와서 화면과 같게 맞춘다 */
-function badgeColor(app: string): string {
-  let color = badgeColors.get(app);
-  if (!color) {
-    const probe = document.createElement('span');
-    probe.className = 'badge';
-    probe.dataset.app = app;
-    probe.style.position = 'absolute';
-    probe.style.visibility = 'hidden';
-    document.body.append(probe);
-    color = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    badgeColors.set(app, color);
-  }
-  return color;
+  const v = (name: string) => resolveColor(`var(${name})`);
+  return {
+    bg: v('--panel'),
+    text: v('--text'),
+    muted: v('--muted'),
+    line: v('--line'),
+    soft: v('--bg'),
+    out: v('--accent'),
+    back: v('--peer'),
+    onColor: v('--on-accent'),
+    font: getComputedStyle(document.body).fontFamily,
+  };
 }
 
 /** 주어진 폭에 맞게 줄을 나눈다. 띄어쓰기가 없는 긴 낱말은 글자 단위로 자른다. */
@@ -130,8 +134,8 @@ export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, strin
   const badge = (app: string, x: number, y: number) => {
     ctx.font = font(11, 600);
     const w = ctx.measureText(app).width + 14;
-    roundRect(x, y, w, 18, 4, badgeColor(app));
-    ctx.fillStyle = '#fff';
+    roundRect(x, y, w, 18, 4, resolveColor('var(--c)', app));
+    ctx.fillStyle = t.onColor;
     ctx.fillText(app, x + 7, y + 3);
     return w;
   };

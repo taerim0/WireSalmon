@@ -4,9 +4,11 @@ export interface Field {
   label: string;
   value: string;
   help?: string;
+  /** 이 값이 적힌 바이트의 [시작, 끝). 계산해서 만든 값에는 없다. */
+  at?: [number, number];
 }
 
-/** 패킷을 감싸고 있는 봉투 한 겹 */
+/** 패킷을 이루는 계층 하나 */
 export interface Layer {
   id: LayerId;
   name: string;

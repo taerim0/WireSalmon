@@ -258,6 +258,43 @@ for (const sample of SAMPLES) {
   for (const f of s.flows) assert.equal(problemOf(diagnose(f, s.names, en, s.lastTs)) !== null, isTrouble, `${sample.id}: ${flowTitle(f, s.names, en)}`);
 }
 
+// 모든 항목에 두 언어로 설명이 있고, 웹 요청의 설명은 그 패킷의 실제 주소를 말한다
+for (const L of [ko, en]) {
+  for (const sample of SAMPLES) {
+    for (const p of openSample(sample.id, L).packets) {
+      for (const field of p.layers.flatMap((l) => l.fields)) assert.ok(field.help && !/undefined|NaN/.test(field.help), `${L.tag} ${sample.id} #${p.no}: ${field.label}`);
+    }
+  }
+  // 항목에 표시한 바이트 위치에 실제로 그 값이 있다
+  for (const sample of SAMPLES) {
+    for (const p of openSample(sample.id, L).packets) {
+      for (const layer of p.layers) {
+        for (const field of layer.fields) {
+          const where = `${L.tag} ${sample.id} #${p.no}: ${field.label}`;
+          if (!field.at) {
+            assert.ok(layer.id === 'tcp' && [L.tcp.relative, L.tcp.payload].includes(field.label), where);
+            continue;
+          }
+          const bytes = p.data.subarray(...field.at);
+          assert.ok(bytes.length > 0 && bytes.length === field.at[1] - field.at[0], where);
+          const text = new TextDecoder().decode(bytes);
+          const number = bytes.reduce((n, b) => n * 256 + b, 0);
+          const dotted = Array.from(bytes.slice(-4)).join('.');
+          const mac = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(':');
+          if (layer.id === 'http' && field.label !== L.http.body && field.label !== L.http.method && field.label !== L.http.path && field.label !== L.http.statusLabel) assert.equal(text, `${field.label}: ${field.value}`, where);
+          else if (layer.id === 'http') assert.ok(field.value.startsWith(text.slice(0, 300)), where);
+          else if (/^\d+\.\d+\.\d+\.\d+$/.test(field.value)) assert.equal(dotted, field.value, where);
+          else if (/^([\da-f]{2}:){5}[\da-f]{2}$/.test(field.value)) assert.equal(mac, field.value, where);
+          else if (/^\d+$/.test(field.value)) assert.equal(number, Number(field.value), where);
+          else if (field.label === L.tls.sni) assert.equal(text, field.value, where);
+        }
+      }
+    }
+  }
+  const request = openSample('http-slow', L).packets.flatMap((p) => p.layers).find((l) => l.id === 'http')!;
+  assert.match(request.fields[0].help!, /http:\/\/slow\.example\.com\/report/);
+}
+
 // 목록: 26개가 배우는 순서대로 묶여 있고, 제목과 짧은 말이 두 언어에 모두 있다
 assert.equal(new Set(SAMPLES.map((s) => s.id)).size, SAMPLES.length);
 assert.equal(COURSE.length, 26);

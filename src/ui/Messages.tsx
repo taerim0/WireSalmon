@@ -53,7 +53,7 @@ export function HttpMessages(props: { flow: Flow; selected: number | null; onSel
       <span className="msg-packets">
         <span className="muted">{label}</span>
         {numbers.map((no) => (
-          <button key={no} className={`chip ${no === selected ? 'on' : ''}`} onClick={() => onSelect(no)}>
+          <button key={no} className="chip" aria-pressed={no === selected} onClick={() => onSelect(no)}>
             #{no}
           </button>
         ))}
