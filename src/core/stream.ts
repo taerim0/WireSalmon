@@ -107,8 +107,10 @@ function dechunk(data: Uint8Array, from: number): { body: Uint8Array; end: numbe
   for (;;) {
     const lineEnd = indexOf(data, CRLF, o);
     if (lineEnd < 0) break;
-    const size = parseInt(utf8(data.subarray(o, lineEnd)).split(';')[0].trim(), 16);
-    if (Number.isNaN(size)) break;
+    const digits = utf8(data.subarray(o, lineEnd)).split(';')[0].trim();
+    // 음수를 받아들이면 읽는 위치가 뒤로 가서 끝나지 않는다
+    if (!/^[0-9a-f]+$/i.test(digits)) break;
+    const size = parseInt(digits, 16);
     const start = lineEnd + 2;
     if (size === 0) {
       // 마지막 조각 뒤에는 빈 줄(또는 덧붙인 헤더)이 온다

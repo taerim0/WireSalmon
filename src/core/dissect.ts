@@ -757,7 +757,9 @@ export function createDissector(L: Messages) {
       p.summary = `${status} ${reason} — ${meaning}`;
       fields.push(f(m.statusLabel, `${status} ${reason} — ${meaning}`, m.statusHelp[status[0]], [o + 9, lines[0][1]]));
     }
-    for (const [i, [k, v]] of headers.entries()) fields.push(f(k, v.length > 200 ? `${v.slice(0, 200)}…` : v, m.headerHelp[k.toLowerCase()] ?? m.otherHeaderHelp, headerSpans[i]));
+    // 헤더 이름은 캡처에서 온 값이라 __proto__일 수도 있다. 사전에 직접 적어 둔 이름만 찾는다.
+    const headerHelp = (name: string) => (Object.hasOwn(m.headerHelp, name) ? m.headerHelp[name] : m.otherHeaderHelp);
+    for (const [i, [k, v]] of headers.entries()) fields.push(f(k, v.length > 200 ? `${v.slice(0, 200)}…` : v, headerHelp(k.toLowerCase()), headerSpans[i]));
     if (headEnd >= 0) {
       const body = text.slice(headEnd).replace(/^\s+/, '');
       if (body) fields.push(f(m.body, body.length > 300 ? `${body.slice(0, 300)}…` : body, m.bodyHelp, blank < 0 ? undefined : [Math.min(lines[blank][1] + (d[lines[blank][1]] === 13 ? 2 : 1), end), end]));
