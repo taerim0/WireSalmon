@@ -928,6 +928,13 @@ input[type='search'] {
   }
 }
 
+.theme {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding: 5px 8px;
+}
+
 .language {
   padding: 5px 8px;
 }

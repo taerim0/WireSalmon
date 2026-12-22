@@ -645,6 +645,8 @@ export const en: Messages = {
     liveHint: 'Run it on your own computer with npm run dev, with Wireshark (Npcap) installed.',
     interfaceLabel: 'Network to capture',
     language: 'Language',
+    toLight: 'Switch to light theme',
+    toDark: 'Switch to dark theme',
     sourceSample: (title) => `Sample: ${title}`,
     sourceFile: (name) => `File: ${name}`,
     sourceLive: (name) => `Live: ${name}`,

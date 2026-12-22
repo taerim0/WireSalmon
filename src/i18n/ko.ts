@@ -647,6 +647,8 @@ export const ko = {
     liveHint: '내 컴퓨터에서 npm run dev로 실행하고 Wireshark(Npcap)가 설치되어 있어야 합니다.',
     interfaceLabel: '캡처할 네트워크',
     language: '언어',
+    toLight: '밝은 화면으로 바꾸기',
+    toDark: '어두운 화면으로 바꾸기',
     sourceSample: (title: string) => `샘플: ${title}`,
     sourceFile: (name: string) => `파일: ${name}`,
     sourceLive: (name: string) => `실시간: ${name}`,

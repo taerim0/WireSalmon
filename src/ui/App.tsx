@@ -11,6 +11,7 @@ import { LOCALE_NAMES, LOCALES, type Locale, type Messages } from '../i18n/index
 import { PacketDetail } from './Detail.tsx';
 import { HttpMessages } from './Messages.tsx';
 import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
+import { useTheme, type Theme } from './theme.ts';
 import { FlowList, FlowView, PacketTable } from './views.tsx';
 
 interface CaptureInterface {
@@ -49,6 +50,7 @@ function setSampleLocation(id: string | null) {
 export function App() {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const L = LOCALES[locale];
+  const [theme, toggleTheme] = useTheme();
   const sessionRef = useRef<Session | null>(null);
   const [version, setVersion] = useState(0);
   const dirty = useRef(false);
@@ -354,6 +356,9 @@ export function App() {
             {source && sourceText(source, L)}
             {session ? ` · ${L.ui.counts(count(session.packets.length), count(session.flows.length))}` : ''}
           </span>
+          <button className="btn theme" onClick={toggleTheme} aria-label={theme === 'dark' ? L.ui.toLight : L.ui.toDark} title={theme === 'dark' ? L.ui.toLight : L.ui.toDark}>
+            <ThemeIcon to={theme === 'dark' ? 'light' : 'dark'} />
+          </button>
           <select id="language" className="language" value={locale} onChange={(e) => changeLocale(e.target.value as Locale)} aria-label={L.ui.language}>
             {(Object.keys(LOCALES) as Locale[]).map((code) => (
               <option key={code} value={code}>
@@ -434,6 +439,22 @@ export function App() {
         )}
       </div>
     </LocaleContext.Provider>
+  );
+}
+
+/** 누르면 바뀔 테마를 나타내는 해 또는 달 */
+function ThemeIcon({ to }: { to: Theme }) {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {to === 'light' ? (
+        <>
+          <circle cx={12} cy={12} r={4} />
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+        </>
+      ) : (
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+      )}
+    </svg>
   );
 }
 
