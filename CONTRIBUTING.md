@@ -2,10 +2,25 @@
 
 ## Workflow
 
-- Pull requests are welcome. Fork the repository, work on a branch, and open a pull request against `main`. Say in the description what changed and how you checked it.
-- The maintainer may push small changes directly to `main`.
-- Keep each commit to one logical change, and make sure `npm test` and `npx tsc` pass before pushing.
-- Never commit capture files (`.pcap`, `.pcapng`). They can contain passwords, cookies and internal addresses. Samples are generated in code (`src/core/sample.ts`).
+Every change reaches `main` through a pull request, including the maintainer's own.
+
+1. Branch from the latest `main` (from your fork if you are not a maintainer). Name the branch `<type>/<short-name>`, for example `fix/sample-reload`, using the [types](#types) below.
+2. Make one logical change. Unrelated fixes go in their own pull request.
+3. Run `npm test` and `npm run build`.
+4. Open a pull request against `main` and fill in the template: what changed, how you checked it, and what you could not check. Open it as a draft if it is not ready.
+5. Merge once the checks pass. Pull requests are merged with **Squash and merge**, so the pull request title becomes the commit message on `main` and has to follow the [commit convention](#commit-messages). Delete the branch afterwards.
+
+Never commit capture files (`.pcap`, `.pcapng`, `.cap`). They can contain passwords, cookies and internal addresses. Samples are generated in code (`src/core/sample.ts`).
+
+## Checks and deployment
+
+| Workflow | Runs on | What it does |
+|---|---|---|
+| CI (`ci.yml`) | Pull requests | Core tests, type check and build, and no capture files |
+| PR title (`pr-title.yml`) | Pull requests | The title follows the commit convention |
+| Deploy to GitHub Pages (`pages.yml`) | Pushes to `main` | Tests and builds again, then publishes the site |
+
+Merging is releasing: the live site updates about a minute after a merge. If something breaks, revert the pull request rather than pushing a fix straight to `main`.
 
 ## Text and translations
 
@@ -22,7 +37,7 @@ To add a language:
 
 ## Commit messages
 
-[Conventional Commits](https://www.conventionalcommits.org/), written in English:
+[Conventional Commits](https://www.conventionalcommits.org/), written in English. This applies to pull request titles; commits inside a branch are squashed, so they only need to be readable.
 
 ```
 <type>(<scope>): <summary>
