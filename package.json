@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node test/core.test.ts",
+    "test": "node test/core.test.ts && node test/server.test.mjs",
     "crosscheck": "node test/crosscheck.ts"
   },
   "dependencies": {
