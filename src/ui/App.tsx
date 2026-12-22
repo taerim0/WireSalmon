@@ -10,6 +10,7 @@ import type { Flow } from '../core/types.ts';
 import { LOCALE_NAMES, LOCALES, type Locale, type Messages } from '../i18n/index.ts';
 import { Home } from './Home.tsx';
 import { HttpMessages } from './Messages.tsx';
+import { turnPage } from './motion.ts';
 import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
 import { FlowList, PacketTable, PAGE, ShareView, StepView, Verdict, WholeFlow } from './views.tsx';
@@ -117,14 +118,15 @@ export function App() {
 
   // 언어가 바뀐 뒤의 뒤로/앞으로 이동에도 새 언어로 샘플을 연다.
   useEffect(() => {
-    window.addEventListener('hashchange', restoreFromUrl);
-    return () => window.removeEventListener('hashchange', restoreFromUrl);
+    const onHashChange = () => turnPage(restoreFromUrl);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, [L]);
 
   function selectSample(sampleId: string) {
-    const sampleLoaded = loadSample(sampleId);
-    if (!sampleLoaded) return;
-    setSampleLocation(sampleId);
+    turnPage(() => {
+      if (loadSample(sampleId)) setSampleLocation(sampleId);
+    });
   }
 
   function restoreFromUrl() {
@@ -150,7 +152,7 @@ export function App() {
     try {
       const { capture, headersOnly } = await decodeShare(value);
       if (request !== loadRequest.current) return;
-      loadBytes(capture, { kind: 'shared', headersOnly });
+      turnPage(() => loadBytes(capture, { kind: 'shared', headersOnly }));
     } catch {
       if (request !== loadRequest.current) return;
       showWelcome();
@@ -163,10 +165,12 @@ export function App() {
   }
 
   function goHome() {
-    showWelcome();
-    homeScroll.current = 0;
-    window.scrollTo(0, 0);
-    setSampleLocation(null);
+    turnPage(() => {
+      showWelcome();
+      homeScroll.current = 0;
+      window.scrollTo(0, 0);
+      setSampleLocation(null);
+    });
   }
 
   function loadSample(sampleId: string) {
@@ -213,7 +217,9 @@ export function App() {
   }
 
   async function openFile(file: File | undefined) {
-    if (file) loadBytes(new Uint8Array(await file.arrayBuffer()), { kind: 'file', name: file.name });
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    turnPage(() => loadBytes(bytes, { kind: 'file', name: file.name }));
   }
 
   function startLive() {
@@ -256,9 +262,26 @@ export function App() {
 
   /** 표나 메시지에서 고른 패킷을 그 대화 안에서 펼친다 */
   function openPacket(no: number, inFlow: number | null) {
-    setFlowId(inFlow);
-    setPacketNo(no);
-    setTab('all');
+    turnPage(() => {
+      setFlowId(inFlow);
+      setPacketNo(no);
+      setTab('all');
+    });
+  }
+
+  function showTab(next: Tab) {
+    turnPage(() => setTab(next), next === view);
+  }
+
+  function showFlow(id: number) {
+    turnPage(
+      () => {
+        setFlowId(id);
+        setPacketNo(null);
+        setTab((now) => (now === 'packets' ? 'all' : now));
+      },
+      id === flow?.id && !packet && tab !== 'packets',
+    );
   }
 
   const session = sessionRef.current;
@@ -370,7 +393,7 @@ export function App() {
                         </option>
                       ))}
                     </select>
-                    <button className="btn" onClick={startLive} disabled={running}>
+                    <button className="btn" onClick={() => turnPage(startLive)} disabled={running}>
                       {L.ui.liveStart}
                     </button>
                   </>
@@ -397,7 +420,7 @@ export function App() {
         {error && <div className="error">{errorText(error, L)}</div>}
 
         {!session ? (
-          <Home onOpenFile={() => fileInput.current?.click()} live={{ interfaces, iface, onIface: setIface, onStart: startLive }} />
+          <Home onOpenFile={() => fileInput.current?.click()} live={{ interfaces, iface, onIface: setIface, onStart: () => turnPage(startLive) }} />
         ) : (
           <main className="panes">
             <aside className="card flows">
@@ -424,11 +447,7 @@ export function App() {
                 t0={session.t0}
                 problems={problems}
                 selected={flow?.id ?? null}
-                onSelect={(id) => {
-                  setFlowId(id);
-                  setPacketNo(null);
-                  if (tab === 'packets') setTab('all');
-                }}
+                onSelect={showFlow}
               />
             </aside>
 
@@ -440,22 +459,22 @@ export function App() {
                 </div>
                 <div className="views" role="group" aria-label={L.ui.views}>
                   <span className="switch">
-                    <button aria-pressed={view === 'all'} onClick={() => setTab('all')}>
+                    <button aria-pressed={view === 'all'} onClick={() => showTab('all')}>
                       {L.ui.viewAll}
                     </button>
-                    <button aria-pressed={view === 'one'} onClick={() => setTab('one')}>
+                    <button aria-pressed={view === 'one'} onClick={() => showTab('one')}>
                       {L.ui.viewOne}
                     </button>
                   </span>
                   {hasMessages && (
-                    <button aria-pressed={view === 'messages'} onClick={() => setTab('messages')}>
+                    <button aria-pressed={view === 'messages'} onClick={() => showTab('messages')}>
                       {L.ui.tabMessages}
                     </button>
                   )}
-                  <button aria-pressed={view === 'packets'} onClick={() => setTab('packets')}>
+                  <button aria-pressed={view === 'packets'} onClick={() => showTab('packets')}>
                     {L.ui.tabPackets(count(packets.length))}
                   </button>
-                  <button aria-pressed={view === 'share'} onClick={() => setTab('share')}>
+                  <button aria-pressed={view === 'share'} onClick={() => showTab('share')}>
                     {L.ui.tabShare}
                   </button>
                 </div>

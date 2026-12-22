@@ -293,6 +293,7 @@ input[type='search'] {
 
 /* 캡처 화면. 바탕 위에 카드를 띄우고, 카드 사이의 여백으로 나눈다. */
 .card {
+  position: relative;
   min-width: 0;
   border-radius: 16px;
   background: var(--panel);
@@ -766,7 +767,7 @@ button.bubble:hover,
   padding: 20px 24px 24px;
 }
 
-.talk > .packet {
+.packet.inline {
   --inset: var(--panel);
   width: 100%;
   margin-bottom: 8px;
@@ -807,7 +808,7 @@ button.bubble:hover,
   cursor: pointer;
 }
 
-.layer-tabs button:hover {
+.layer-tabs button:is(:hover, .peek) {
   background: color-mix(in srgb, var(--c) 22%, var(--panel));
 }
 
@@ -848,6 +849,10 @@ button.bubble:hover,
   background: var(--inset);
 }
 
+.field.peek:not([aria-pressed='true']) {
+  background: color-mix(in srgb, var(--c) 10%, var(--inset));
+}
+
 .field[aria-pressed='true'] {
   border-color: transparent;
   border-radius: 10px;
@@ -856,6 +861,29 @@ button.bubble:hover,
 
 .field-why {
   grid-column: 1 / -1;
+}
+
+/* 겹쳐 둔 것 중 가장 큰 것에 높이를 맞춘다. .hold-size는 자리만 잡고 보이지 않는다. */
+.hold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.hold > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.hold-size {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 고른 항목 안의 설명과 같은 폭, 같은 간격 */
+.hold.help {
+  padding: 4px 14px 0;
+  white-space: pre-wrap;
 }
 
 /* 실제 바이트 */
@@ -880,6 +908,11 @@ button.bubble:hover,
 
 .byte-map .in {
   background: color-mix(in srgb, var(--c) 22%, var(--panel));
+  color: var(--text);
+}
+
+.byte-map .peek {
+  background: color-mix(in srgb, var(--c) 50%, var(--panel));
   color: var(--text);
 }
 
@@ -956,6 +989,13 @@ button.bubble:hover,
 @container (max-width: 720px) {
   .packet-cols {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* 한 줄로 쌓일 때는 바이트를 낮은 창으로 먼저 둔다. 항목이 적은 계층의 빈자리가 둘 사이에 끼지 않는다. */
+  .packet-cols > :last-child {
+    order: -1;
+  }
+  .packet-cols .byte-map {
+    max-height: 190px;
   }
 }
 
@@ -1049,6 +1089,71 @@ button.bubble:hover,
   .byte-map [data-row] {
     grid-template-columns: repeat(16, minmax(0, 1fr));
   }
+}
+
+/* 캡처 화면의 움직임. 자리 이동과 높이 변화는 ui/motion.ts가 맡는다. */
+@media (prefers-reduced-motion: no-preference) {
+  .panes :is(button, .bubble),
+  .byte-map [data-o] {
+    transition:
+      background-color 0.16s,
+      box-shadow 0.16s,
+      color 0.16s,
+      opacity 0.2s;
+  }
+
+  .dots button::after {
+    transition:
+      width 0.2s,
+      height 0.2s,
+      background-color 0.2s;
+  }
+
+  .fresh,
+  .verdict-more {
+    animation: appear 0.28s ease-out;
+  }
+}
+
+/*
+ * 화면 넘기기 (ui/motion.ts의 turnPage). 첫 화면, 샘플, 대화, 보기를 바꿀 때 모두 같다.
+ * 양쪽 화면에 다 있는 틀은 제자리에서 이어지고, 내용은 이전 것이 물러난 자리에 새것이 들어온다.
+ */
+.topbar {
+  view-transition-name: topbar;
+}
+.flows {
+  view-transition-name: flows;
+}
+.center-head {
+  view-transition-name: head;
+}
+.center > :last-child {
+  view-transition-name: view;
+}
+
+::view-transition {
+  background: var(--bg);
+  /* 넘어가는 중에도 바로 다음 것을 누를 수 있다 */
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 0.28s;
+}
+
+::view-transition-old(root),
+::view-transition-old(view),
+::view-transition-old(*):only-child {
+  animation: vanish 0.15s ease-in both;
+}
+
+::view-transition-new(root),
+::view-transition-new(view),
+::view-transition-new(*):only-child {
+  animation: appear 0.28s 0.1s ease-out both;
 }
 
 /* HTTP 메시지로 읽기 */
@@ -1224,10 +1329,6 @@ button.bubble:hover,
 .app.at-home {
   height: auto;
   min-height: 100%;
-}
-
-.at-home .topbar {
-  padding: 8px 24px;
 }
 
 .landing {

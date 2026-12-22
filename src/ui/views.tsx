@@ -10,6 +10,7 @@ import { SharePanel } from './Share.tsx';
 import type { Flow, LayerId, Packet, Stage } from '../core/types.ts';
 import type { Messages } from '../i18n/index.ts';
 import { useMessages } from './locale.ts';
+import { settle, slideFrom, snapshot, useSmoothHeight, type Snapshot } from './motion.ts';
 
 export const seconds = (ts: number, t0: number, L: Messages) => L.ui.seconds((ts - t0).toFixed(3));
 
@@ -135,8 +136,8 @@ export function WholeFlow(props: {
   /** 보고 있는 계층. 다른 패킷을 펼쳐도 같은 계층을 이어서 본다. */
   const [layerId, setLayerId] = useState<LayerId | null>(null);
   const ref = useRef<HTMLElement>(null);
-  /** 방금 누른 말풍선과, 누를 때 화면에서의 높이 */
-  const pressed = useRef<{ no: number; top: number } | null>(null);
+  /** 방금 누른 말풍선과, 누를 때 화면에서의 자리 */
+  const pressed = useRef<{ no: number; top: number; before: Snapshot } | null>(null);
   const total = flow.packets.length;
 
   // 실시간 캡처에서는 같은 대화에 패킷이 계속 늘어나므로 개수도 함께 본다
@@ -160,6 +161,7 @@ export function WholeFlow(props: {
   useLayoutEffect(() => {
     const from = pressed.current;
     pressed.current = null;
+    if (from) settle(ref.current!);
     const bubble = ref.current!.querySelector<HTMLElement>(`[data-no="${from?.no ?? selected}"]`);
     if (!bubble) return;
     // 휴대폰에서는 이 칸이 아니라 페이지 전체가 스크롤된다
@@ -174,6 +176,7 @@ export function WholeFlow(props: {
     const opened = bubble.nextElementSibling;
     if (opened?.matches('.packet')) by += Math.max(0, Math.min(opened.getBoundingClientRect().bottom + 12 - by - lowest, top - by - highest));
     scroller.scrollTop += by;
+    if (from) slideFrom(ref.current!, from.before);
   }, [selected]);
 
   function pickSignal(name: string) {
@@ -184,7 +187,7 @@ export function WholeFlow(props: {
   }
 
   return (
-    <section className="card" ref={ref}>
+    <section className="card" data-slides ref={ref}>
       {counts.length > 0 && (
         <div className="signals" role="group" aria-label={L.ui.signals}>
           <span className="muted">{L.ui.signals}</span>
@@ -199,7 +202,7 @@ export function WholeFlow(props: {
       {groups
         .filter((g) => g.from < limit)
         .map((g) => (
-          <div key={g.from} className={g.stage ? 'stage' : 'stage plain'}>
+          <div key={g.from} className={g.stage ? 'stage' : 'stage plain'} data-slide={`stage-${g.from}`}>
             {g.stage && (
               <div>
                 <h2>{L.flow.stages[g.stage]}</h2>
@@ -213,19 +216,24 @@ export function WholeFlow(props: {
                 const open = p.no === selected;
                 return (
                   <Fragment key={p.no}>
-                    {quiet >= QUIET && <p className="quiet">{L.ui.quiet(quiet.toFixed(1))}</p>}
+                    {quiet >= QUIET && (
+                      <p className="quiet" data-slide={`quiet-${p.no}`}>
+                        {L.ui.quiet(quiet.toFixed(1))}
+                      </p>
+                    )}
                     <button
                       className={`bubble ${p.fromA ? 'me' : 'peer'}${signal && !hasSignal(p, signal) ? ' dim' : ''}`}
                       data-no={p.no}
+                      data-slide={p.no}
                       aria-expanded={open}
                       onClick={(e) => {
-                        pressed.current = { no: p.no, top: e.currentTarget.getBoundingClientRect().top };
+                        pressed.current = { no: p.no, top: e.currentTarget.getBoundingClientRect().top, before: snapshot(ref.current!) };
                         onSelect(open ? null : p.no);
                       }}
                     >
                       <Said packet={p} flow={flow} />
                     </button>
-                    {open && <PacketDetail packet={p} layerId={layerId} onLayer={setLayerId} />}
+                    {open && <PacketDetail packet={p} layerId={layerId} onLayer={setLayerId} inline />}
                   </Fragment>
                 );
               })}
@@ -254,36 +262,63 @@ export function StepView({ flow, names, selected, onSelect }: { flow: Flow; name
   const packet = packets[at];
   const before = packets[at - 1];
   const after = packets[at + 1];
+  const cardRef = useRef<HTMLElement>(null);
+  const talkRef = useRef<HTMLDivElement>(null);
+  const moved = useRef<Snapshot | null>(null);
+
+  useSmoothHeight(talkRef, String(packet.no));
+  useLayoutEffect(() => {
+    const from = moved.current;
+    moved.current = null;
+    if (!from) return;
+    settle(cardRef.current!);
+    slideFrom(cardRef.current!, from);
+  }, [packet]);
+
+  function go(to: Packet) {
+    if (to === packet) return;
+    moved.current = snapshot(cardRef.current!);
+    onSelect(to.no);
+  }
+
   /** 앞뒤 패킷은 흐리게. 누르면 그 패킷으로 간다. */
   const near = (p: Packet) => (
-    <button className={`bubble near ${p.fromA ? 'me' : 'peer'}`} onClick={() => onSelect(p.no)}>
+    <button key={p.no} data-slide={p.no} className={`bubble near ${p.fromA ? 'me' : 'peer'}`} onClick={() => go(p)}>
       <Said packet={p} flow={flow} />
     </button>
   );
   const pause = (from: Packet | undefined, to: Packet | undefined) =>
-    from && to && to.ts - from.ts >= QUIET && <p className="quiet">{L.ui.quiet((to.ts - from.ts).toFixed(1))}</p>;
+    from &&
+    to &&
+    to.ts - from.ts >= QUIET && (
+      <p key={`quiet-${to.no}`} data-slide={`quiet-${to.no}`} className="quiet">
+        {L.ui.quiet((to.ts - from.ts).toFixed(1))}
+      </p>
+    );
   return (
     <>
-      <section className="card">
+      <section className="card" data-slides ref={cardRef}>
         <Ends flow={flow} names={names} />
-        <div className="talk step-talk">
-          {before && near(before)}
-          {pause(before, packet)}
-          <div className={`bubble now ${packet.fromA ? 'me' : 'peer'}`} aria-live="polite">
-            <Said packet={packet} flow={flow} />
-          </div>
-          {pause(packet, after)}
-          {after && near(after)}
+        <div className="talk step-talk" ref={talkRef}>
+          {[
+            before && near(before),
+            pause(before, packet),
+            <div key={packet.no} data-slide={packet.no} className={`bubble now ${packet.fromA ? 'me' : 'peer'}`}>
+              <Said packet={packet} flow={flow} />
+            </div>,
+            pause(packet, after),
+            after && near(after),
+          ]}
         </div>
         <div className="step-nav">
-          <button className="btn" onClick={() => onSelect(before.no)} disabled={!before}>
+          <button className="btn" onClick={() => go(before)} disabled={!before}>
             {L.ui.prevPacket}
           </button>
           <div className="step-place">
             {packets.length <= DOTS ? (
               <div className="dots">
                 {packets.map((p, i) => (
-                  <button key={p.no} onClick={() => onSelect(p.no)} aria-label={`${i + 1}. ${p.summary}`} aria-current={i === at || undefined} />
+                  <button key={p.no} onClick={() => go(p)} aria-label={`${i + 1}. ${p.summary}`} aria-current={i === at || undefined} />
                 ))}
               </div>
             ) : (
@@ -293,7 +328,7 @@ export function StepView({ flow, names, selected, onSelect }: { flow: Flow; name
                 min={0}
                 max={packets.length - 1}
                 value={at}
-                onChange={(e) => onSelect(packets[Number(e.target.value)].no)}
+                onChange={(e) => go(packets[Number(e.target.value)])}
                 aria-label={L.ui.packetPlace}
               />
             )}
@@ -301,7 +336,7 @@ export function StepView({ flow, names, selected, onSelect }: { flow: Flow; name
               {(at + 1).toLocaleString(L.tag)} / {packets.length.toLocaleString(L.tag)}
             </span>
           </div>
-          <button className="btn primary" onClick={() => onSelect(after.no)} disabled={!after}>
+          <button className="btn primary" onClick={() => go(after)} disabled={!after}>
             {L.ui.nextPacket}
           </button>
         </div>
@@ -318,12 +353,14 @@ export function Verdict({ flow, names, now }: { flow: Flow; names: Map<string, s
   const L = useMessages();
   const m = L.timing;
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useSmoothHeight(ref, String(open));
   const list = findings(flow, names, L, now);
   const { phases, totalMs, slowest } = timing(flow);
   const main = (['bad', 'warn', 'ok', 'info'] as const).map((tone) => list.find((f) => f.tone === tone)).find(Boolean);
   const problem = main?.tone === 'bad' || main?.tone === 'warn';
   return (
-    <div className="verdict">
+    <div className="verdict" ref={ref}>
       <p>
         {main && (
           <b className={main.tone}>
