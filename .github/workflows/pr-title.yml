@@ -1,0 +1,29 @@
+name: PR title
+
+# Pull requests are squashed, so the title becomes the commit message on main.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Follows the commit convention
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|test|chore)(\((core|ui|server|i18n)\))?: [^ ].*[^. ]$'
+          if ! [[ "$TITLE" =~ $pattern ]] || [ "${#TITLE}" -gt 72 ]; then
+            echo "::error::Use '<type>(<scope>): <summary>', 72 characters or fewer, no trailing period. See CONTRIBUTING.md."
+            exit 1
+          fi
