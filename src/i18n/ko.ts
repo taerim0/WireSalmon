@@ -565,37 +565,166 @@ export const ko = {
     tooLong: '대화가 너무 길어 앞부분만 이었습니다.',
   },
 
-  sampleGroups: {
-    overview: '한눈에 보기',
+  /** 배우는 순서로 묶은 샘플 */
+  sampleSteps: {
+    address: { name: '주소', goal: '대화 전에 알아야 할 주소들' },
+    connection: { name: '연결', goal: '대화의 시작과 끝' },
+    reliability: { name: '안정적인 전달', goal: '빠짐없이, 넘치지 않게' },
+    web: { name: '웹', goal: '브라우저와 서버의 대화' },
+    path: { name: '경로', goal: '목적지까지 가는 길' },
+    trouble: { name: '장애 진단', goal: '증상 하나에 원인 하나' },
+  },
+  sampleLayers: {
     application: '응용 계층',
     transport: '전송 계층',
     network: '네트워크 계층',
     link: '링크 계층',
-  } as Record<string, string>,
+  },
+  /** line은 첫 화면의 목록에서 제목 아래에 붙는 짧은 말. 목록에 없는 샘플에는 없다. */
   samples: {
     'web-visit': {
       title: '와이파이에 접속해서 웹사이트 열기',
       description: '모든 것이 잘 되는 경우입니다. IP 주소 받기, 이름 찾기, 웹 요청, 암호화 접속을 순서대로 따라가 봅니다.',
     },
+    dhcp: {
+      title: 'IP 주소 할당',
+      line: '주소를 빌리는 네 단계',
+      description: '찾기(Discover), 제안(Offer), 요청(Request), 확정(ACK) 4단계입니다. 아직 주소가 없어서 0.0.0.0에서 모두에게(255.255.255.255) 보내는 것과, 함께 받는 공유기 주소·DNS 서버·임대 시간을 보세요.',
+    },
+    arp: {
+      title: 'MAC 주소 찾기',
+      line: '모두에게 묻고 한 명이 답',
+      description: '공유기의 IP 주소만 알 때, 모두에게 물어(브로드캐스트) MAC 주소를 알아낸 뒤에야 핑을 보냅니다. 질문의 받는 장비(ff:ff:…)와 답변의 받는 장비가 어떻게 다른지 이더넷 봉투에서 보세요.',
+    },
+    'dns-lookup': {
+      title: '도메인 이름 조회',
+      line: '이름 하나에 IP 주소 하나',
+      description: '질문 하나와 답 하나입니다. 두 패킷의 질문 번호(ID)가 같아서 짝을 알 수 있습니다. 답변 패킷을 눌러 DNS 봉투에서 IP 주소와, 이 답을 기억해도 되는 시간을 찾아보세요.',
+    },
+    'dns-records': {
+      title: 'DNS 레코드 종류',
+      line: 'A, AAAA, CNAME, MX, NS',
+      description: '질문 하나에 답 하나씩 다섯 번 묻습니다: A(IPv4 주소), CNAME(별명), AAAA(IPv6 주소), MX(메일 서버), NS(네임 서버). 답변 패킷을 눌러 DNS 봉투의 "답변"을 보세요.',
+    },
+    'tcp-open': {
+      title: '연결 맺기',
+      line: 'SYN, SYN+ACK, ACK',
+      description: '데이터를 보내기 전에 패킷 3개로 서로 준비됐는지 확인합니다. 가운데 패킷 하나에 "잘 받았다"(ACK)와 "나도 시작한다"(SYN)가 함께 들어 있어서 4개가 아니라 3개입니다.',
+    },
+    'tcp-close': {
+      title: '연결 끊기',
+      line: '양쪽이 각자 보내는 FIN',
+      description: 'FIN은 "나는 보낼 것이 더 없다"는 뜻이라 양쪽이 각자 보냅니다. 내 컴퓨터가 먼저 FIN을 보낸 뒤에도 서버가 남은 데이터를 마저 보내고 나서 자기 FIN을 보내는 순서를 보세요.',
+    },
+    'udp-vs-tcp': {
+      title: 'UDP와 TCP 차이',
+      line: '같은 말에 패킷 2개와 10개',
+      description: '같은 "hello"를 보내고 돌려받는데 UDP는 패킷 2개, TCP는 10개가 오갑니다. TCP가 더 쓰는 패킷이 연결 맺기, 수신 확인, 연결 끊기 중 어디에 속하는지 보세요.',
+    },
+    'tcp-seq-ack': {
+      title: '순서·확인 번호',
+      line: '어디까지 받았는지 세는 법',
+      description: '내 컴퓨터가 100, 200, 300바이트를 차례로 보냅니다. 확인 번호는 "다음에 받을 바이트"라서 101, 301, 601로 늘어납니다. TCP 봉투의 "이 대화 기준 번호"를 따라가며 보낸 양을 더해 보세요.',
+    },
+    'tcp-timeout': {
+      title: '타임아웃 재전송',
+      line: '1초, 2초로 느는 대기',
+      description: '데이터를 보냈는데 확인(ACK)이 오지 않습니다. 1초를 기다려 다시 보내고, 그래도 없으면 두 배인 2초를 기다립니다. 왼쪽 시각에서 재전송 사이의 간격을 비교해 보세요.',
+    },
+    'tcp-fast-retransmit': {
+      title: '빠른 재전송',
+      line: '중복 ACK 3개가 신호',
+      description: '조각 5개 중 두 번째만 사라졌습니다. 받는 쪽은 뒤의 조각이 올 때마다 같은 확인 번호를 되풀이합니다. 중복 ACK 3개가 쌓이자 시간이 다 되기를 기다리지 않고 바로 다시 보내는 부분을 보세요.',
+    },
+    'tcp-flow-control': {
+      title: '흐름 제어',
+      line: '받는 쪽이 알리는 남은 공간',
+      description: '받는 쪽이 알리는 창 크기(Window)가 2000, 1000, 0으로 줄어들고, 0이 되면 보내는 쪽이 멈춥니다. 확인 패킷을 눌러 TCP 봉투의 "받을 수 있는 양"을 따라가 보세요.',
+    },
+    'http-request': {
+      title: '요청과 응답',
+      line: 'GET과 200 OK',
+      description: '브라우저가 GET으로 페이지를 달라고 하고, 서버가 200 OK와 함께 내용을 보냅니다. "HTTP 메시지" 탭을 열면 요청과 응답을 통째로 나란히 읽을 수 있습니다.',
+    },
+    'http-connections': {
+      title: '지속 연결',
+      line: '새로 맺기와 이어 쓰기',
+      description: '같은 두 객체(페이지와 그림)를 받는데, HTTP/1.0은 객체마다 연결을 새로 맺어 대화가 2개이고 HTTP/1.1은 연결 하나로 끝납니다. 대화 수와 연결 맺기 횟수를 비교해 보세요.',
+    },
+    'http-cookie': {
+      title: '쿠키',
+      line: '서버가 나를 알아보는 표',
+      description: '첫 응답의 Set-Cookie에 담긴 값이 두 번째 요청의 Cookie로 그대로 돌아갑니다. 서버는 이 값을 보고 같은 사용자라는 것을 압니다. "HTTP 메시지" 탭에서 두 헤더를 비교해 보세요.',
+    },
+    'http-conditional': {
+      title: '조건부 요청',
+      line: '안 바뀌었으면 304',
+      description: '두 번째 요청은 If-Modified-Since로 "이 날짜 뒤로 바뀌었으면 주세요"라고 묻습니다. 바뀌지 않아서 서버는 본문 없이 304로 답합니다. "HTTP 메시지" 탭에서 두 응답의 본문을 비교해 보세요.',
+    },
+    'tls-start': {
+      title: '암호화 시작',
+      line: '보이는 것과 안 보이는 것',
+      description: '첫 인사(Client Hello)에는 접속하려는 사이트 이름이 그대로 보입니다. 서버의 인사 뒤로는 모두 "암호화된 데이터"로만 나옵니다. 어디까지 읽을 수 있는지 패킷을 차례로 눌러 보세요.',
+    },
+    ping: {
+      title: '핑',
+      line: '응답 여부와 왕복 시간',
+      description: '"거기 있나요?"를 세 번 보내고 세 번 답을 받습니다. 요청과 응답은 순서 번호로 짝을 짓습니다. 둘 사이의 시간이 목적지까지 다녀오는 데 걸린 왕복 시간입니다.',
+    },
+    traceroute: {
+      title: '경로 추적',
+      line: 'TTL로 찾는 중간 라우터',
+      description: '수명(TTL)을 1, 2, 3으로 늘려 가며 보내면 길목의 라우터가 차례로 "수명이 다했다"고 알려 옵니다. 알림을 보낸 주소들이 곧 목적지까지의 경로입니다. 네 번째에야 목적지가 답합니다.',
+    },
+    'ip-fragment': {
+      title: 'IP 조각화',
+      line: '3000바이트를 조각 3개로',
+      description: '작은 핑은 패킷 하나로 가지만, 3000바이트짜리 핑은 한 번에 보낼 수 있는 크기(MTU 1500)를 넘어 조각 3개로 나뉩니다. IPv4 봉투의 "쪼개짐"과 "식별 번호"가 조각마다 어떻게 다른지 보세요.',
+    },
+    'dns-no-such-name': {
+      title: '없는 이름',
+      line: '오타 난 주소의 답',
+      description: 'www를 wwww로 잘못 쳤습니다. DNS 서버는 정상으로 답했고, 그 답이 "그런 이름은 없습니다"(NXDOMAIN)입니다. 답이 아예 없는 "DNS 무응답" 샘플과 비교해 보세요.',
+    },
+    'dns-silent': {
+      title: 'DNS 무응답',
+      line: '답 없는 DNS 서버',
+      description: '같은 질문을 세 번 보냈지만 답이 하나도 없습니다. 이름을 IP 주소로 바꾸지 못하니 웹사이트에 연결을 시도하는 패킷조차 나오지 않습니다. 흔히 "인터넷이 안 된다"고 느끼는 원인 중 하나입니다.',
+    },
+    'tcp-refused': {
+      title: '연결 거부',
+      line: 'SYN에 돌아온 RST',
+      description: '연결 요청(SYN)에 바로 거절(RST)이 돌아왔습니다. 컴퓨터까지는 도착했지만 그 포트에서 기다리는 프로그램이 없을 때 흔히 봅니다. 답이 아예 없는 "연결 무응답" 샘플과 비교해 보세요.',
+    },
+    'tcp-no-answer': {
+      title: '연결 무응답',
+      line: 'SYN만 세 번',
+      description: '연결 요청(SYN)을 세 번 보내도 아무 답이 없습니다. 방화벽이 조용히 버렸거나, 서버가 꺼졌거나, 주소가 틀렸을 수 있습니다. 거절(RST)조차 오지 않는다는 점이 "연결 거부"와 다릅니다.',
+    },
+    'tcp-reset': {
+      title: '강제 종료',
+      line: '대화 도중의 RST',
+      description: '연결도 맺고 데이터도 주고받았는데, 서버가 FIN으로 인사하지 않고 RST로 갑자기 끊었습니다. "연결 끊기" 샘플의 정상적인 종료와 비교해 보세요.',
+    },
+    'http-slow': {
+      title: '느린 서버',
+      line: '네트워크와 서버 시간 구분',
+      description: '연결 맺기는 18밀리초밖에 안 걸렸는데 응답은 1.85초 뒤에 옵니다. 네트워크가 아니라 서버가 답을 만드는 시간이 길다는 뜻입니다. 대화 위쪽의 시간 막대에서 구간을 비교해 보세요.',
+    },
+    'http-errors': {
+      title: '오류 코드',
+      line: '404와 500의 차이',
+      description: '두 서버 모두 연결되고 답도 했습니다. 404는 "그런 페이지가 없다"로 요청한 주소 쪽을, 500은 "처리하다 실패했다"로 서버 쪽을 살펴봐야 합니다. 첫 숫자 4와 5가 그 차이를 나타냅니다.',
+    },
+
+    // 목록에는 없고, 예전에 공유된 링크로만 열린다
     trouble: {
       title: '뭔가 잘 안 되는 네트워크',
       description: '오타 난 주소, 꺼진 서버, 방화벽, 느린 서버, 끊기는 연결을 모아 두었습니다. 어디가 문제인지 진단을 읽어 보세요.',
     },
-    'http-connections': {
-      title: 'HTTP 비지속 연결과 지속 연결',
-      description: '같은 두 객체(페이지와 그림)를 받는데, HTTP/1.0은 객체마다 연결을 새로 맺어 대화가 2개이고 HTTP/1.1은 연결 하나로 끝납니다. 대화 수와 연결 맺기 횟수를 비교해 보세요.',
-    },
     'http-cookie-cache': {
       title: '쿠키와 조건부 GET',
       description: '첫 응답의 Set-Cookie와 Last-Modified가 두 번째 요청의 Cookie와 If-Modified-Since로 돌아가고, 서버는 본문 없이 304로 답합니다. "HTTP 메시지" 탭에서 헤더를 비교해 보세요.',
-    },
-    'dns-records': {
-      title: 'DNS 레코드 종류',
-      description: '질문 하나에 답 하나씩 다섯 번 묻습니다: A(IPv4 주소), CNAME(별명), AAAA(IPv6 주소), MX(메일 서버), NS(네임 서버). 답변 패킷을 눌러 DNS 봉투의 "답변"을 보세요.',
-    },
-    'udp-vs-tcp': {
-      title: 'UDP와 TCP 비교',
-      description: '같은 "hello"를 보내고 돌려받는데 UDP는 패킷 2개, TCP는 10개가 오갑니다. TCP가 더 쓰는 패킷이 연결 맺기, 수신 확인, 연결 끊기 중 어디에 속하는지 보세요.',
     },
     'tcp-open-close': {
       title: 'TCP 연결 맺기와 끊기',
@@ -605,27 +734,7 @@ export const ko = {
       title: 'TCP 재전송: 타임아웃과 빠른 재전송',
       description: '첫 대화는 확인이 오지 않아 1초, 다시 2초를 기다렸다 보냅니다(타임아웃, 기다리는 시간이 두 배로). 둘째 대화는 중복 ACK 3개를 받자마자 바로 다시 보냅니다(빠른 재전송). 왼쪽 시각을 비교해 보세요.',
     },
-    'tcp-flow-control': {
-      title: 'TCP 흐름 제어',
-      description: '받는 쪽이 알리는 창 크기(Window)가 2000, 1000, 0으로 줄어들고, 0이 되면 보내는 쪽이 멈춥니다. 확인 패킷을 눌러 TCP 봉투의 "받을 수 있는 양"을 따라가 보세요.',
-    },
-    dhcp: {
-      title: 'DHCP로 IP 주소 받기',
-      description: '찾기(Discover), 제안(Offer), 요청(Request), 확정(ACK) 4단계입니다. 아직 주소가 없어서 0.0.0.0에서 모두에게(255.255.255.255) 보내는 것과, 함께 받는 공유기 주소·DNS 서버·임대 시간을 보세요.',
-    },
-    'ip-fragment': {
-      title: 'IP 조각화',
-      description: '작은 핑은 패킷 하나로 가지만, 3000바이트짜리 핑은 한 번에 보낼 수 있는 크기(MTU 1500)를 넘어 조각 3개로 나뉩니다. IPv4 봉투의 "쪼개짐"과 "식별 번호"가 조각마다 어떻게 다른지 보세요.',
-    },
-    traceroute: {
-      title: 'traceroute: TTL로 경로 알아내기',
-      description: '수명(TTL)을 1, 2, 3으로 늘려 가며 보내면 길목의 라우터가 차례로 "수명이 다했다"고 알려 옵니다. 알림을 보낸 주소들이 곧 목적지까지의 경로입니다. 네 번째에야 목적지가 답합니다.',
-    },
-    arp: {
-      title: 'ARP로 MAC 주소 알아내기',
-      description: '공유기의 IP 주소만 알 때, 모두에게 물어(브로드캐스트) MAC 주소를 알아낸 뒤에야 핑을 보냅니다. 질문의 받는 장비(ff:ff:…)와 답변의 받는 장비가 어떻게 다른지 이더넷 봉투에서 보세요.',
-    },
-  } as Record<string, { title: string; description: string }>,
+  } as Record<string, { title: string; line?: string; description: string }>,
   sampleBodyLine: '연어가 강을 거슬러 오르듯 패킷도 길을 찾아갑니다.',
 
   ui: {
@@ -680,16 +789,45 @@ export const ko = {
     showing: (layer: string) => `${layer} 부분 표시 중`,
     hoverHint: '봉투에 마우스를 올리거나 눌러서 펼쳐 보세요. 바이트에 올리면 어느 봉투인지 알려 줍니다.',
     hexLimit: (limit: number, total: number) => `처음 ${limit}바이트만 표시합니다 (전체 ${total}바이트).`,
-    welcomeTitle: '패킷을 쉬운 말로 읽어 보세요',
-    welcomeIntro: 'WireSalmon은 네트워크를 오가는 패킷을 누가 누구와 무슨 대화를 했는지로 묶어서 보여 주는 학습용 도구입니다.',
-    privacy: '캡처는 이 브라우저 안에서만 해석하고 어디에도 보내지 않습니다. 개발자 도구의 네트워크 탭을 열어 두고 파일을 열어 보면 직접 확인할 수 있습니다.',
-    step1Title: '샘플로 시작하기',
-    step1Body: '직접 캡처하지 않아도 바로 둘러볼 수 있습니다.',
-    step2Title: '캡처 파일 열기',
-    step2Body: 'Wireshark나 tcpdump로 저장한 .pcap / .pcapng 파일을 이 창에 끌어다 놓으세요. 파일은 브라우저 안에서만 읽습니다.',
-    step3Title: '실시간 캡처',
-    step3On: '위에서 네트워크(보통 Wi-Fi 또는 이더넷)를 고르고 "실시간 캡처"를 누른 뒤 웹사이트를 열어 보세요.',
-    step3Off: '내 컴퓨터에서 npm run dev로 실행하고 Wireshark(Npcap 포함)가 설치되어 있으면 사용할 수 있습니다.',
+  },
+
+  /** 첫 화면 */
+  home: {
+    intro: '학생을 위한 Wireshark. 패킷을 더 읽기 쉬운 말로 풀어 줍니다.',
+    openTour: '이 캡처 열어 보기',
+    openFile: '내 캡처 파일 열기',
+    privacy: '.pcap, .pcapng 파일을 이 창에 끌어다 놓아도 됩니다. 파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않습니다.',
+    me: '내 컴퓨터',
+    dnsServer: 'DNS 서버',
+    /** 비교에 쓰는 패킷의 쉬운 말. 순서는 ui/Home.tsx의 TOUR와 같다. */
+    tour: [
+      { say: '“example.com의 주소를 알려 주세요”', why: '컴퓨터는 숫자로 된 IP 주소로만 상대를 찾아갑니다. 그래서 이름의 주소부터 물어봅니다.' },
+      { say: '“93.184.216.34입니다”', why: '이제 어디로 연결해야 하는지 알게 됐습니다.' },
+      { say: '“연결해도 될까요?”', why: 'SYN은 연결을 시작하자는 신호입니다. 페이지 이야기는 아직 꺼내지 않았습니다.' },
+      { say: '“좋아요, 저도 준비됐어요”', why: '잘 받았다는 ACK와 나도 시작하겠다는 SYN이 한 패킷에 들어 있습니다.' },
+      { say: '“첫 페이지를 주세요”', why: 'GET은 가져오기, /는 첫 페이지라는 뜻입니다.' },
+      { say: '“여기 있습니다”', why: '200 OK는 요청이 성공했다는 뜻입니다.' },
+    ],
+    layersTitle: '계층별 분석',
+    layersIntro: '위에서 고른 패킷의 계층별 의미와 실제 바이트 위치',
+    layersPick: '살펴볼 계층',
+    packet: (no: number, bytes: number) => `${no}번 패킷 · ${bytes}바이트`,
+    bytesHint: '바이트에 마우스를 올리면 어느 계층인지 알려 줍니다.',
+    moreFields: (n: number) => `실제 화면에는 항목이 ${n}개 더 있습니다.`,
+    samplesTitle: '학습 샘플',
+    samplesView: '샘플 묶는 방법',
+    byStep: '학습 순서',
+    byLayer: '계층 순서',
+    liveTitle: '실시간 캡처',
+    liveOn: '네트워크를 고르고 시작한 뒤 웹사이트를 열어 보세요.',
+    liveStart: '실시간 캡처 시작',
+    liveOff: '내 컴퓨터에서 WireSalmon을 실행하면 쓸 수 있습니다.',
+    liveHow: '준비 방법 보기',
+    liveSteps: [
+      'Wireshark를 설치합니다. Windows에서는 Npcap도 함께 설치합니다.',
+      'WireSalmon 저장소를 받아 npm install, npm run dev를 차례로 실행합니다.',
+      '브라우저에서 localhost:5173을 열면 여기에 캡처 시작 버튼이 나옵니다.',
+    ],
   },
 
   share: {

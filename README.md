@@ -25,15 +25,16 @@ Files are parsed inside the browser. Nothing is uploaded. See [Privacy](#privacy
 
 ## Built-in samples
 
-Each sample is a small capture that shows one behaviour, grouped the way a computer networks course is usually taught. Opening one shows a line saying what to look at. The selected sample is kept in the URL, so reloading or sharing the link opens the same sample. Browser back and forward move between samples; capture files and live captures are not restored.
+There are 26 samples, each a small capture about exactly one topic. They are listed in learning order and can be regrouped by layer. Opening one shows a line saying what to look at. The selected sample is kept in the URL, so reloading or sharing the link opens the same sample. Browser back and forward move between samples; capture files and live captures are not restored.
 
-| Layer | Samples |
+| Step | Samples |
 |---|---|
-| At a glance | Joining Wi-Fi and opening a website · A network where things go wrong |
-| Application | HTTP non-persistent and persistent connections · Cookies and conditional GET · DNS record types |
-| Transport | UDP compared with TCP · Opening and closing a TCP connection · Retransmission (timeout and fast retransmit) · Flow control |
-| Network | DHCP · IP fragmentation · traceroute |
-| Link | ARP |
+| Addresses | IP address assignment · MAC address lookup · Domain name lookup · DNS record types |
+| Connections | Opening a connection · Closing a connection · UDP compared with TCP |
+| Reliable delivery | Seq and ack numbers · Timeout retransmission · Fast retransmit · Flow control |
+| Web | Request and response · Persistent connections · Cookies · Conditional requests · Starting encryption |
+| Paths | Ping · Tracing a route · IP fragmentation |
+| Troubleshooting | Unknown name · Silent DNS server · Connection refused · No reply to connect · Connection reset · Slow server · Error codes |
 
 The samples are generated in code (`src/core/sample.ts`), and each one was checked against Wireshark's reading of the same packets.
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { flowStatus, flowTitle } from '../src/core/describe.ts';
 import { diagnose, problemOf } from '../src/core/diagnose.ts';
 import { CaptureReader } from '../src/core/reader.ts';
-import { buildTroubleSample, buildWebVisitSample, SAMPLE_GROUPS, SAMPLES } from '../src/core/sample.ts';
+import { buildTroubleSample, buildWebVisitSample, COURSE, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
 import { decodeShare, encodeShare, flowCapture, ShareError } from '../src/core/share.ts';
 import { Session } from '../src/core/session.ts';
 import { httpConversation, pairExchanges, parseHttp, reassemble } from '../src/core/stream.ts';
@@ -248,13 +248,51 @@ assert.match(session.flows[3].packets[0].summary, /^①/);
 const openSample = (id: string, L = en) => load(SAMPLES.find((s) => s.id === id)!.build(L.sampleBodyLine), undefined, L);
 const lines = (f: Flow) => f.packets.map((p) => p.summary);
 for (const sample of SAMPLES) {
-  assert.ok(SAMPLE_GROUPS.includes(sample.group));
   for (const L of [ko, en]) assert.ok(L.samples[sample.id]?.description, `${sample.id} has no description`);
   const s = openSample(sample.id);
   assert.ok(s.packets.every((p) => !p.truncated && p.layers.every((l) => l.brief)), sample.id);
   for (const p of s.packets) assert.ok(!hangul.test(p.summary + p.layers.map((l) => l.fields.map((f) => f.label + f.value + (f.help ?? '')).join('')).join('')), `${sample.id} #${p.no}: ${p.summary}`);
-  // 문제를 보여 주려는 샘플이 아니면 문제 표시가 붙지 않아야 한다
-  if (sample.id !== 'trouble') for (const f of s.flows) assert.equal(problemOf(diagnose(f, s.names, en, s.lastTs)), null, `${sample.id}: ${flowTitle(f, s.names, en)}`);
+  // 장애 진단 샘플은 모든 대화에, 나머지는 어느 대화에도 문제 표시가 없어야 한다
+  if (sample.id === 'trouble') continue;
+  const isTrouble = COURSE.some((c) => c.id === sample.id && c.step === 'trouble');
+  for (const f of s.flows) assert.equal(problemOf(diagnose(f, s.names, en, s.lastTs)) !== null, isTrouble, `${sample.id}: ${flowTitle(f, s.names, en)}`);
+}
+
+// 목록: 26개가 배우는 순서대로 묶여 있고, 제목과 짧은 말이 두 언어에 모두 있다
+assert.equal(new Set(SAMPLES.map((s) => s.id)).size, SAMPLES.length);
+assert.equal(COURSE.length, 26);
+assert.deepEqual([...new Set(COURSE.map((s) => s.step))], SAMPLE_STEPS);
+assert.deepEqual(new Set(COURSE.map((s) => s.layer)), new Set(SAMPLE_LAYERS));
+for (const { id } of COURSE) for (const L of [ko, en]) assert.ok(L.samples[id].title && L.samples[id].line, id);
+
+// 주제가 하나뿐인 샘플: 그 장면만 들어 있다
+const only = (id: string) => {
+  const { flows } = openSample(id);
+  assert.equal(flows.length, 1, id);
+  return flows[0];
+};
+const tcpFlags = (f: Flow) => f.packets.map((p) => p.tcp!.flags);
+assert.deepEqual(only('dns-lookup').packets.map((p) => p.info?.dns?.response), [false, true]);
+assert.deepEqual(tcpFlags(only('tcp-open')), [0x02, 0x12, 0x10]);
+assert.deepEqual(only('tcp-close').packets.filter((p) => p.tcp!.flags & 1).map((p) => p.fromA), [true, false]);
+const counting = only('tcp-seq-ack');
+const base = counting.packets[0].tcp!.seq;
+assert.deepEqual(counting.packets.filter((p) => !p.fromA && p.tcp!.flags === 0x10).map((p) => p.tcp!.ack - base), [101, 301, 601]);
+assert.deepEqual([only('tcp-timeout').tcp!.retransmits, only('tcp-fast-retransmit').tcp!.retransmits], [2, 1]);
+assert.deepEqual(httpConversation(only('http-request')).exchanges.map((x) => [x.request?.startLine, x.response?.status]), [['GET / HTTP/1.1', 200]]);
+assert.deepEqual(only('ping').packets.map((p) => p.info?.icmp?.echo), ['request', 'reply', 'request', 'reply', 'request', 'reply']);
+assert.ok(only('dns-silent').packets.every((p) => p.fromA) && only('tcp-no-answer').packets.every((p) => p.fromA));
+assert.deepEqual(tcpFlags(only('tcp-refused')), [0x02, 0x14]);
+assert.equal(tcpFlags(only('tcp-reset')).at(-1), 0x14);
+assert.equal(timing(only('http-slow')).slowest?.kind, 'wait');
+assert.deepEqual(openSample('http-errors').flows.map((f) => httpConversation(f).exchanges[0].response?.status), [404, 500]);
+{
+  const [a, b] = httpConversation(only('http-cookie')).exchanges;
+  const find = (m: { headers: [string, string][] } | undefined, name: string) => m?.headers.find(([k]) => k === name)?.[1];
+  assert.equal(find(b.request, 'Cookie'), find(a.response, 'Set-Cookie')?.split(';')[0]);
+  const [first, again] = httpConversation(only('http-conditional')).exchanges;
+  assert.equal(find(again.request, 'If-Modified-Since'), find(first.response, 'Last-Modified'));
+  assert.deepEqual([again.response?.status, again.response?.body.length], [304, 0]);
 }
 
 // HTTP/1.0은 객체마다 연결 하나, HTTP/1.1은 연결 하나에 요청 둘

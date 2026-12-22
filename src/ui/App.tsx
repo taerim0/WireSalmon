@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flowTitle } from '../core/describe.ts';
 import { findings, problemOf } from '../core/diagnose.ts';
 import { CaptureError, CaptureReader } from '../core/reader.ts';
-import { SAMPLE_GROUPS, SAMPLES } from '../core/sample.ts';
+import { COURSE, SAMPLE_STEPS, SAMPLES } from '../core/sample.ts';
 import { decodeShare } from '../core/share.ts';
 import { Session } from '../core/session.ts';
 import { httpConversation } from '../core/stream.ts';
 import type { Flow } from '../core/types.ts';
 import { LOCALE_NAMES, LOCALES, type Locale, type Messages } from '../i18n/index.ts';
 import { PacketDetail } from './Detail.tsx';
+import { Home } from './Home.tsx';
 import { HttpMessages } from './Messages.tsx';
-import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
+import { initialLocale, LocaleContext, saveLocale } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
 import { FlowList, FlowView, PacketTable } from './views.tsx';
 
@@ -70,6 +71,8 @@ export function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   /** 공유 링크를 푸는 동안 다른 캡처를 열면 늦게 끝난 결과를 버리기 위한 번호 */
   const loadRequest = useRef(0);
+  /** 샘플을 보고 돌아왔을 때 첫 화면에서 보던 자리 */
+  const homeScroll = useRef(0);
 
   useEffect(() => {
     fetch('/api/interfaces')
@@ -159,6 +162,8 @@ export function App() {
 
   function goHome() {
     showWelcome();
+    homeScroll.current = 0;
+    window.scrollTo(0, 0);
     setSampleLocation(null);
   }
 
@@ -172,6 +177,7 @@ export function App() {
   function reset(session: Session | null, from: Source | null) {
     loadRequest.current++;
     socket.current?.close();
+    if (!sessionRef.current) homeScroll.current = window.scrollY;
     sessionRef.current = session;
     setSource(from);
     setError(null);
@@ -244,6 +250,11 @@ export function App() {
   }
 
   const session = sessionRef.current;
+  const atHome = !session;
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, atHome ? homeScroll.current : 0);
+  }, [atHome]);
 
   const apps = useMemo(() => {
     const counts = new Map<string, number>();
@@ -291,7 +302,7 @@ export function App() {
   return (
     <LocaleContext.Provider value={L}>
       <div
-        className="app"
+        className={atHome ? 'app at-home' : 'app'}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -299,63 +310,66 @@ export function App() {
         }}
       >
         <header className="topbar">
-          <h1>
-            <button className="home" onClick={goHome} title={L.ui.goHome}>
-              <img className="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={24} height={24} /> WireSalmon
-            </button>
-          </h1>
-          <select
-            id="sample-menu"
-            className="btn"
-            value=""
-            onChange={(e) => selectSample(e.target.value)}
-            aria-label={L.ui.openSample}
-          >
-            <option value="" disabled>
-              {L.ui.openSample}
-            </option>
-            {SAMPLE_GROUPS.map((group) => (
-              <optgroup key={group} label={L.sampleGroups[group]}>
-                {SAMPLES.filter((s) => s.group === group).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {L.samples[s.id]?.title ?? s.id}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <button className="btn" onClick={() => fileInput.current?.click()}>
-            {L.ui.openFile}
+          <button className="home" onClick={goHome} title={L.ui.goHome}>
+            <img className="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={24} height={24} /> WireSalmon
           </button>
           <input ref={fileInput} type="file" accept=".pcap,.pcapng,.cap" hidden onChange={(e) => void openFile(e.target.files?.[0])} />
-          <span className="live">
-            <select id="capture-interface" value={iface} onChange={(e) => setIface(e.target.value)} disabled={!interfaces || running} aria-label={L.ui.interfaceLabel}>
-              {interfaces ? (
-                interfaces.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name}
-                    {i.address ? ` (${i.address})` : ''}
-                  </option>
-                ))
-              ) : (
-                <option>{L.ui.liveUnavailable}</option>
-              )}
-            </select>
-            {running ? (
-              <button className="btn danger" onClick={() => socket.current?.close()}>
-                {L.ui.liveStop}
+          {/* 첫 화면에는 같은 버튼이 본문에 있다 */}
+          {session && (
+            <>
+              <select
+                id="sample-menu"
+                className="btn"
+                value=""
+                onChange={(e) => selectSample(e.target.value)}
+                aria-label={L.ui.openSample}
+              >
+                <option value="" disabled>
+                  {L.ui.openSample}
+                </option>
+                {SAMPLE_STEPS.map((step) => (
+                  <optgroup key={step} label={L.sampleSteps[step].name}>
+                    {COURSE.filter((s) => s.step === step).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {L.samples[s.id].title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button className="btn" onClick={() => fileInput.current?.click()}>
+                {L.ui.openFile}
               </button>
-            ) : (
-              <button className="btn primary" onClick={startLive} disabled={!interfaces?.length} title={interfaces ? '' : L.ui.liveHint}>
-                {L.ui.liveStart}
-              </button>
-            )}
-          </span>
-          <span className="source">
-            {running && <span className="dot" />}
-            {source && sourceText(source, L)}
-            {session ? ` · ${L.ui.counts(count(session.packets.length), count(session.flows.length))}` : ''}
-          </span>
+              <span className="live">
+                <select id="capture-interface" value={iface} onChange={(e) => setIface(e.target.value)} disabled={!interfaces || running} aria-label={L.ui.interfaceLabel}>
+                  {interfaces ? (
+                    interfaces.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.name}
+                        {i.address ? ` (${i.address})` : ''}
+                      </option>
+                    ))
+                  ) : (
+                    <option>{L.ui.liveUnavailable}</option>
+                  )}
+                </select>
+                {running ? (
+                  <button className="btn danger" onClick={() => socket.current?.close()}>
+                    {L.ui.liveStop}
+                  </button>
+                ) : (
+                  <button className="btn primary" onClick={startLive} disabled={!interfaces?.length} title={interfaces ? '' : L.ui.liveHint}>
+                    {L.ui.liveStart}
+                  </button>
+                )}
+              </span>
+              <span className="source">
+                {running && <span className="dot" />}
+                {source && sourceText(source, L)}
+                {` · ${L.ui.counts(count(session.packets.length), count(session.flows.length))}`}
+              </span>
+            </>
+          )}
           <button className="btn theme" onClick={toggleTheme} aria-label={theme === 'dark' ? L.ui.toLight : L.ui.toDark} title={theme === 'dark' ? L.ui.toLight : L.ui.toDark}>
             <ThemeIcon to={theme === 'dark' ? 'light' : 'dark'} />
           </button>
@@ -381,7 +395,7 @@ export function App() {
         )}
 
         {!session ? (
-          <Welcome onSample={selectSample} liveAvailable={!!interfaces?.length} />
+          <Home onOpenFile={() => fileInput.current?.click()} live={{ interfaces, iface, onIface: setIface, onStart: startLive }} />
         ) : (
           <main className="panes">
             <aside className="pane flows">
@@ -455,41 +469,5 @@ function ThemeIcon({ to }: { to: Theme }) {
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
       )}
     </svg>
-  );
-}
-
-function Welcome({ onSample, liveAvailable }: { onSample: (id: string) => void; liveAvailable: boolean }) {
-  const L = useMessages();
-  const { ui } = L;
-  return (
-    <div className="welcome">
-      <h2>{ui.welcomeTitle}</h2>
-      <p>{ui.welcomeIntro}</p>
-      <p className="privacy">{ui.privacy}</p>
-      <ol>
-        <li>
-          <b>{ui.step1Title}</b> — {ui.step1Body}
-          {SAMPLE_GROUPS.map((group) => (
-            <div key={group} className="sample-group">
-              <h3>{L.sampleGroups[group]}</h3>
-              <div className="sample-cards">
-                {SAMPLES.filter((s) => s.group === group).map((s) => (
-                  <button key={s.id} className="sample-card" onClick={() => onSample(s.id)}>
-                    <b>{L.samples[s.id]?.title ?? s.id}</b>
-                    <span className="muted">{L.samples[s.id]?.description}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </li>
-        <li>
-          <b>{ui.step2Title}</b> — {ui.step2Body}
-        </li>
-        <li>
-          <b>{ui.step3Title}</b> — {liveAvailable ? ui.step3On : ui.step3Off}
-        </li>
-      </ol>
-    </div>
   );
 }

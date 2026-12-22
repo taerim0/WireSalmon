@@ -100,6 +100,36 @@ function handshake(port: number, serverIp: string, dp: number, c: number, s: num
   ];
 }
 
+/** 암호화 연결 하나: TCP 연결, TLS 인사, 암호화된 데이터 */
+function tlsExchange(port: number, ip: string, host: string): [number, Uint8Array][] {
+  let c = 2000;
+  let s = 9000;
+  const frames = handshake(port, ip, 443, c, s);
+  c++;
+  s++;
+  const steps: [boolean, number[]][] = [
+    [true, clientHello(host)],
+    [false, serverHello()],
+    [false, [20, 3, 3, 0, 1, 1, ...appData(220, 3)]],
+    [true, [20, 3, 3, 0, 1, 1, ...appData(64, 4)]],
+    [true, appData(180, 5)],
+    [false, appData(1200, 6)],
+    [false, appData(840, 7)],
+  ];
+  for (const [fromClient, payload] of steps) {
+    if (fromClient) {
+      frames.push([8, out(6, ip, tcp(port, 443, c, s, PSH | ACK, payload))]);
+      c += payload.length;
+      frames.push([17, inn(6, ip, tcp(443, port, s, c, ACK))]);
+    } else {
+      frames.push([5, inn(6, ip, tcp(443, port, s, c, PSH | ACK, payload))]);
+      s += payload.length;
+      frames.push([1, out(6, ip, tcp(port, 443, c, s, ACK))]);
+    }
+  }
+  return frames;
+}
+
 /** 와이파이에 접속해서 웹사이트 두 곳을 열어 보는 상황. bodyLine은 웹 페이지 본문에 들어갈 한 문장. */
 export function buildWebVisitSample(bodyLine: string): Uint8Array {
   ipId = 1;
@@ -147,31 +177,7 @@ export function buildWebVisitSample(bodyLine: string): Uint8Array {
   // 4. 암호화된 사이트 접속
   frames.push([900, out(17, DNS_IP, udp(53990, 53, dnsQuery(0x7c01, 'secure.example.com')))]);
   frames.push([21, inn(17, DNS_IP, udp(53, 53990, dnsAnswer(0x7c01, 'secure.example.com', SECURE_IP)), 117)]);
-  c = 2000;
-  s = 9000;
-  frames.push(...handshake(51001, SECURE_IP, 443, c, s));
-  c++;
-  s++;
-  const tlsSteps: [boolean, number[]][] = [
-    [true, clientHello('secure.example.com')],
-    [false, serverHello()],
-    [false, [20, 3, 3, 0, 1, 1, ...appData(220, 3)]],
-    [true, [20, 3, 3, 0, 1, 1, ...appData(64, 4)]],
-    [true, appData(180, 5)],
-    [false, appData(1200, 6)],
-    [false, appData(840, 7)],
-  ];
-  for (const [fromClient, payload] of tlsSteps) {
-    if (fromClient) {
-      frames.push([8, out(6, SECURE_IP, tcp(51001, 443, c, s, PSH | ACK, payload))]);
-      c += payload.length;
-      frames.push([17, inn(6, SECURE_IP, tcp(443, 51001, s, c, ACK))]);
-    } else {
-      frames.push([5, inn(6, SECURE_IP, tcp(443, 51001, s, c, PSH | ACK, payload))]);
-      s += payload.length;
-      frames.push([1, out(6, SECURE_IP, tcp(51001, 443, c, s, ACK))]);
-    }
-  }
+  frames.push(...tlsExchange(51001, SECURE_IP, 'secure.example.com'));
 
   // 5. 핑
   for (let seq = 1; seq <= 2; seq++) {
@@ -410,29 +416,31 @@ function buildTcpOpenClose(): Uint8Array {
   return toPcap(talk.frames);
 }
 
-/** 전송 계층: 답이 없어서 기다렸다 다시 보내는 경우와, 중복 ACK 3개를 받고 바로 다시 보내는 경우 */
+/** 타임아웃 재전송: 확인이 오지 않아 1초, 다시 2초를 기다렸다가 보낸다 */
+function timeoutResend(gap: number): Frames {
+  const talk = conversation(50020, '203.0.113.60', 9000).open(gap);
+  const lost = filler(200, 1);
+  for (const wait of [3, 1000, 2000]) talk.client(wait, talk.c, talk.s, PSH | ACK, lost);
+  talk.c += lost.length;
+  return talk.reply(20, [], ACK).close().frames;
+}
+
+/** 빠른 재전송: 두 번째 조각만 사라졌다. 받는 쪽은 뒤의 조각을 받을 때마다 같은 번호를 다시 요청한다. */
+function fastResend(gap: number): Frames {
+  const talk = conversation(50021, '203.0.113.61', 9000).open(gap);
+  const start = talk.c;
+  for (let i = 0; i < 5; i++) talk.send(i === 0 ? 2 : 1, filler(500, 10 + i), ACK);
+  talk.server(18, talk.s, start + 500, ACK);
+  for (let i = 0; i < 3; i++) talk.server(1, talk.s, start + 500, ACK);
+  talk.client(1, start + 500, talk.s, ACK, filler(500, 11));
+  talk.server(18, talk.s, start + 2500, ACK);
+  return talk.close().frames;
+}
+
+/** 전송 계층: 위의 두 가지 재전송을 한 캡처에서 비교한다 */
 function buildTcpRetransmit(): Uint8Array {
   ipId = 1;
-  const frames: Frames = [];
-
-  // 1. 타임아웃 재전송: 확인이 오지 않아 1초, 다시 2초를 기다렸다가 보낸다
-  const slow = conversation(50020, '203.0.113.60', 9000).open(0);
-  const lost = filler(200, 1);
-  for (const gap of [3, 1000, 2000]) slow.client(gap, slow.c, slow.s, PSH | ACK, lost);
-  slow.c += lost.length;
-  slow.reply(20, [], ACK);
-  frames.push(...slow.close().frames);
-
-  // 2. 빠른 재전송: 두 번째 조각만 사라졌다. 받는 쪽은 뒤의 조각을 받을 때마다 같은 번호를 다시 요청한다.
-  const fast = conversation(50021, '203.0.113.61', 9000).open(1500);
-  const start = fast.c;
-  for (let i = 0; i < 5; i++) fast.send(i === 0 ? 2 : 1, filler(500, 10 + i), ACK);
-  fast.server(18, fast.s, start + 500, ACK);
-  for (let i = 0; i < 3; i++) fast.server(1, fast.s, start + 500, ACK);
-  fast.client(1, start + 500, fast.s, ACK, filler(500, 11));
-  fast.server(18, fast.s, start + 2500, ACK);
-  frames.push(...fast.close().frames);
-  return toPcap(frames);
+  return toPcap([...timeoutResend(0), ...fastResend(1500)]);
 }
 
 /** 전송 계층: 받는 쪽 버퍼가 차서 보내는 쪽을 멈추게 하는 흐름 제어 */
@@ -514,22 +522,159 @@ function buildArp(): Uint8Array {
   ]);
 }
 
-export type SampleGroup = 'overview' | 'application' | 'transport' | 'network' | 'link';
-export const SAMPLE_GROUPS: SampleGroup[] = ['overview', 'application', 'transport', 'network', 'link'];
+// ---------------------------------------------------------------------------
+// 주제가 하나뿐인 샘플: 위의 캡처들에서 한 장면씩 떼어 낸 것
+// ---------------------------------------------------------------------------
 
-/** 내장 샘플 목록. 제목과 설명은 언어별 사전(samples)에 같은 id로 들어 있다. */
-export const SAMPLES: { id: string; group: SampleGroup; build: (bodyLine: string) => Uint8Array }[] = [
-  { id: 'web-visit', group: 'overview', build: buildWebVisitSample },
-  { id: 'trouble', group: 'overview', build: buildTroubleSample },
-  { id: 'http-connections', group: 'application', build: buildHttpConnections },
-  { id: 'http-cookie-cache', group: 'application', build: buildHttpCookieCache },
-  { id: 'dns-records', group: 'application', build: buildDnsRecords },
-  { id: 'udp-vs-tcp', group: 'transport', build: buildUdpVsTcp },
-  { id: 'tcp-open-close', group: 'transport', build: buildTcpOpenClose },
-  { id: 'tcp-retransmit', group: 'transport', build: buildTcpRetransmit },
-  { id: 'tcp-flow-control', group: 'transport', build: buildTcpFlowControl },
-  { id: 'dhcp', group: 'network', build: buildDhcp },
-  { id: 'ip-fragment', group: 'network', build: buildIpFragment },
-  { id: 'traceroute', group: 'network', build: buildTraceroute },
-  { id: 'arp', group: 'link', build: buildArp },
+/** 식별 번호를 처음부터 다시 세고, 첫 패킷을 0초에 놓는다 */
+function scene(make: () => Frames): () => Uint8Array {
+  return () => {
+    ipId = 1;
+    return toPcap(make().map(([gap, frame], i) => [i === 0 ? 0 : gap, frame]));
+  };
+}
+
+const dnsLookup = scene(() => [
+  [0, out(17, DNS_IP, udp(53124, 53, dnsQuery(0x1a2b, 'example.com')))],
+  [24, inn(17, DNS_IP, udp(53, 53124, dnsAnswer(0x1a2b, 'example.com', WEB_IP)), 117)],
+]);
+
+const tcpOpen = scene(() => conversation(50010, '203.0.113.51', 9000).open().frames);
+
+/** 클라이언트가 먼저 "보낼 것 없음"을 알리고, 서버는 남은 것을 마저 보낸 뒤 닫는다 */
+const tcpClose = scene(
+  () => conversation(50011, '203.0.113.51', 9000).open().send(500, [], FIN | ACK).reply(18, [], ACK).reply(40, str('bye\n')).send(1, [], ACK).reply(5, [], FIN | ACK).send(1, [], ACK).frames,
+);
+
+/** 100, 200, 300바이트를 보내서 확인 번호가 101, 301, 601로 늘어난다. 서버도 자기 번호를 따로 센다. */
+const tcpSeqAck = scene(() => {
+  const talk = conversation(50012, '203.0.113.52', 9000).open();
+  for (const size of [100, 200, 300]) talk.send(3, filler(size, size)).reply(18, [], ACK);
+  return talk.reply(5, filler(50, 4)).send(1, [], ACK).frames;
+});
+
+const httpRequestResponse = scene(() => httpExchange(51000, WEB_IP, 'example.com', '/', 25, '200 OK', 'Hello from example.com\n'));
+
+const httpCookie = scene(() => {
+  const talk = conversation(51031, '203.0.113.12', 80).open();
+  const page = (body: string, headers: string[] = []) => httpResponse('HTTP/1.1 200 OK', ['Content-Type: text/plain', `Content-Length: ${body.length}`, ...headers], str(body));
+  talk.send(2, httpRequest('GET /login HTTP/1.1', ['Host: shop.example.com'])).reply(18, [], ACK);
+  talk.reply(6, page('Welcome, Salmon!\n', ['Set-Cookie: session=4f2a91; Path=/'])).send(1, [], ACK);
+  talk.send(2000, httpRequest('GET /cart HTTP/1.1', ['Host: shop.example.com', 'Cookie: session=4f2a91'])).reply(18, [], ACK);
+  return talk.reply(6, page("Salmon's cart is empty.\n")).send(1, [], ACK).close(500).frames;
+});
+
+const httpConditional = scene(() => {
+  const talk = conversation(51032, '203.0.113.13', 80).open();
+  const modified = 'Tue, 13 Oct 2026 03:00:00 GMT';
+  const body = str('Opening hours: 9 to 18\n');
+  talk.send(2, httpRequest('GET /hours HTTP/1.1', ['Host: shop.example.com'])).reply(18, [], ACK);
+  talk.reply(6, httpResponse('HTTP/1.1 200 OK', ['Content-Type: text/plain', `Content-Length: ${body.length}`, `Last-Modified: ${modified}`], body)).send(1, [], ACK);
+  talk.send(2000, httpRequest('GET /hours HTTP/1.1', ['Host: shop.example.com', `If-Modified-Since: ${modified}`])).reply(18, [], ACK);
+  return talk.reply(3, httpResponse('HTTP/1.1 304 Not Modified', [`Last-Modified: ${modified}`])).send(1, [], ACK).close(500).frames;
+});
+
+const ping = scene(() =>
+  [23, 25, 22].flatMap((rtt, i): Frames => {
+    const data = str('abcdefghijklmnopqrstuvwabcdefghi');
+    return [
+      [1000, out(1, DNS_IP, echo(8, i + 1, data))],
+      [rtt, inn(1, DNS_IP, echo(0, i + 1, data), 117)],
+    ];
+  }),
+);
+
+const noSuchName = scene(() => [
+  [0, out(17, DNS_IP, udp(50111, 53, dnsQuery(0x0101, 'wwww.example.com')))],
+  [26, inn(17, DNS_IP, udp(53, 50111, dnsNoSuchName(0x0101, 'wwww.example.com')), 117)],
+]);
+
+const silentDns = scene(() => [0, 1000, 2000].map((gap) => [gap, out(17, '9.9.9.9', udp(50222, 53, dnsQuery(0x0202, 'example.org')))]));
+
+const refused = scene(() => [
+  [0, out(6, '203.0.113.20', tcp(52001, 8080, 7000, 0, SYN))],
+  [22, inn(6, '203.0.113.20', tcp(8080, 52001, 0, 7001, RST | ACK))],
+]);
+
+const noAnswer = scene(() => [0, 1000, 2000].map((gap) => [gap, out(6, '198.51.100.9', tcp(52002, 22, 8000, 0, SYN))]));
+
+/** 데이터를 주고받던 중에 서버가 갑자기 연결을 끊는다 */
+const reset = scene(() => {
+  const talk = conversation(52006, '203.0.113.90', 5000).open();
+  talk.send(5, filler(300, 9)).reply(18, [], ACK).reply(12, filler(500, 10)).send(1, [], ACK);
+  return talk.reply(900, [], RST | ACK).frames;
+});
+
+const slowServer = scene(() => httpExchange(52003, '203.0.113.80', 'slow.example.com', '/report', 1850, '200 OK', 'report ready\n'));
+
+const errorCodes = scene(() => [
+  ...httpExchange(52005, WEB_IP, 'example.com', '/old-page', 25, '404 Not Found', 'no such page\n'),
+  ...httpExchange(52004, '203.0.113.81', 'shop.example.com', '/checkout', 40, '500 Internal Server Error', 'something went wrong\n'),
+]);
+
+/** 배우는 순서 */
+export type SampleStep = 'address' | 'connection' | 'reliability' | 'web' | 'path' | 'trouble';
+export const SAMPLE_STEPS: SampleStep[] = ['address', 'connection', 'reliability', 'web', 'path', 'trouble'];
+export type SampleLayer = 'application' | 'transport' | 'network' | 'link';
+export const SAMPLE_LAYERS: SampleLayer[] = ['application', 'transport', 'network', 'link'];
+
+type Build = (bodyLine: string) => Uint8Array;
+export interface Sample {
+  id: string;
+  build: Build;
+}
+export interface CourseSample extends Sample {
+  step: SampleStep;
+  layer: SampleLayer;
+  protocol: 'DHCP' | 'ARP' | 'DNS' | 'TCP' | 'UDP' | 'HTTP' | 'TLS' | 'ICMP' | 'IP';
+}
+
+const topic = (step: SampleStep, id: string, protocol: CourseSample['protocol'], layer: SampleLayer, build: Build): CourseSample => ({ step, id, protocol, layer, build });
+
+/** 목록에 보이는 샘플. 배우는 순서대로이고, 하나가 주제 하나만 다룬다. 제목과 설명은 언어별 사전(samples)에 같은 id로 들어 있다. */
+export const COURSE: CourseSample[] = [
+  topic('address', 'dhcp', 'DHCP', 'network', buildDhcp),
+  topic('address', 'arp', 'ARP', 'link', buildArp),
+  topic('address', 'dns-lookup', 'DNS', 'application', dnsLookup),
+  topic('address', 'dns-records', 'DNS', 'application', buildDnsRecords),
+
+  topic('connection', 'tcp-open', 'TCP', 'transport', tcpOpen),
+  topic('connection', 'tcp-close', 'TCP', 'transport', tcpClose),
+  topic('connection', 'udp-vs-tcp', 'UDP', 'transport', buildUdpVsTcp),
+
+  topic('reliability', 'tcp-seq-ack', 'TCP', 'transport', tcpSeqAck),
+  topic('reliability', 'tcp-timeout', 'TCP', 'transport', scene(() => timeoutResend(0))),
+  topic('reliability', 'tcp-fast-retransmit', 'TCP', 'transport', scene(() => fastResend(0))),
+  topic('reliability', 'tcp-flow-control', 'TCP', 'transport', buildTcpFlowControl),
+
+  topic('web', 'http-request', 'HTTP', 'application', httpRequestResponse),
+  topic('web', 'http-connections', 'HTTP', 'application', buildHttpConnections),
+  topic('web', 'http-cookie', 'HTTP', 'application', httpCookie),
+  topic('web', 'http-conditional', 'HTTP', 'application', httpConditional),
+  topic('web', 'tls-start', 'TLS', 'application', scene(() => tlsExchange(51001, SECURE_IP, 'secure.example.com'))),
+
+  topic('path', 'ping', 'ICMP', 'network', ping),
+  topic('path', 'traceroute', 'ICMP', 'network', buildTraceroute),
+  topic('path', 'ip-fragment', 'IP', 'network', buildIpFragment),
+
+  topic('trouble', 'dns-no-such-name', 'DNS', 'application', noSuchName),
+  topic('trouble', 'dns-silent', 'DNS', 'application', silentDns),
+  topic('trouble', 'tcp-refused', 'TCP', 'transport', refused),
+  topic('trouble', 'tcp-no-answer', 'TCP', 'transport', noAnswer),
+  topic('trouble', 'tcp-reset', 'TCP', 'transport', reset),
+  topic('trouble', 'http-slow', 'HTTP', 'application', slowServer),
+  topic('trouble', 'http-errors', 'HTTP', 'application', errorCodes),
+];
+
+/** 첫 화면의 예시 캡처 */
+export const TOUR_ID = 'web-visit';
+
+/** 열 수 있는 모든 샘플. 뒤의 것들은 목록에 없지만, 예전에 공유된 링크(#sample=…)가 계속 열리도록 남겨 둔다. */
+export const SAMPLES: Sample[] = [
+  { id: TOUR_ID, build: buildWebVisitSample },
+  ...COURSE,
+  { id: 'trouble', build: buildTroubleSample },
+  { id: 'http-cookie-cache', build: buildHttpCookieCache },
+  { id: 'tcp-open-close', build: buildTcpOpenClose },
+  { id: 'tcp-retransmit', build: buildTcpRetransmit },
 ];

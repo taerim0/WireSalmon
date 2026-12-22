@@ -563,8 +563,15 @@ export const en: Messages = {
     tooLong: 'The conversation is too long, so only the beginning was joined.',
   },
 
-  sampleGroups: {
-    overview: 'At a glance',
+  sampleSteps: {
+    address: { name: 'Addresses', goal: 'What must be known before talking' },
+    connection: { name: 'Connections', goal: 'How a conversation starts and ends' },
+    reliability: { name: 'Reliable delivery', goal: 'Nothing lost, nothing flooded' },
+    web: { name: 'Web', goal: 'Browser and server talking' },
+    path: { name: 'Paths', goal: 'The way to the destination' },
+    trouble: { name: 'Troubleshooting', goal: 'One symptom at a time' },
+  },
+  sampleLayers: {
     application: 'Application layer',
     transport: 'Transport layer',
     network: 'Network layer',
@@ -575,25 +582,145 @@ export const en: Messages = {
       title: 'Joining Wi-Fi and opening a website',
       description: 'Everything works. Follow getting an IP address, looking up a name, a web request and an encrypted connection, in order.',
     },
+    dhcp: {
+      title: 'IP address assignment',
+      line: 'Four steps to borrow one',
+      description: 'Four steps: Discover, Offer, Request, ACK. Notice that the device has no address yet, so it sends from 0.0.0.0 to everyone (255.255.255.255), and look at the router, DNS server and lease time that come with the address.',
+    },
+    arp: {
+      title: 'MAC address lookup',
+      line: 'Ask everyone, one answers',
+      description: 'Knowing only the IP address of the router, the device asks everyone (broadcast) for its MAC address, and only then can it send a ping. Compare the destination device of the question (ff:ff:…) with that of the answer in the Ethernet envelope.',
+    },
+    'dns-lookup': {
+      title: 'Domain name lookup',
+      line: 'One name, one IP address',
+      description: 'One question and one answer. Both packets carry the same query ID, which is how they are paired. Select the answer and find the IP address in the DNS envelope, along with how long it may be remembered.',
+    },
+    'dns-records': {
+      title: 'DNS record types',
+      line: 'A, AAAA, CNAME, MX, NS',
+      description: 'Five questions with one answer each: A (IPv4 address), CNAME (alias), AAAA (IPv6 address), MX (mail server), NS (name server). Select an answer packet and look at "Answer" in the DNS envelope.',
+    },
+    'tcp-open': {
+      title: 'Opening a connection',
+      line: 'SYN, SYN+ACK, ACK',
+      description: 'Three packets make sure both sides are ready before any data is sent. The middle one carries both "got it" (ACK) and "let us start" (SYN), which is why it takes three packets and not four.',
+    },
+    'tcp-close': {
+      title: 'Closing a connection',
+      line: 'A FIN from each side',
+      description: 'FIN means "I have nothing more to send", so each side sends its own. Notice that after your computer sends its FIN, the server still finishes sending data before sending a FIN of its own.',
+    },
+    'udp-vs-tcp': {
+      title: 'UDP compared with TCP',
+      line: '2 packets or 10',
+      description: 'The same "hello" is sent and echoed back. UDP takes 2 packets and TCP takes 10. See which of the extra TCP packets belong to opening, acknowledging and closing.',
+    },
+    'tcp-seq-ack': {
+      title: 'Seq and ack numbers',
+      line: 'Counting what has arrived',
+      description: 'Your computer sends 100, 200 and then 300 bytes. The ack number means "the next byte I expect", so it grows to 101, 301 and 601. Follow the numbers relative to this conversation in the TCP envelope and add up what was sent.',
+    },
+    'tcp-timeout': {
+      title: 'Timeout retransmission',
+      line: 'Waiting 1 s, then 2 s',
+      description: 'Data is sent but no acknowledgement (ACK) arrives. The sender waits 1 second and resends, then doubles the wait to 2 seconds. Compare the gaps between the resends in the times on the left.',
+    },
+    'tcp-fast-retransmit': {
+      title: 'Fast retransmit',
+      line: 'Three duplicate ACKs',
+      description: 'Only the second of five pieces is lost. Each later piece makes the receiver repeat the same ack number. After three duplicate ACKs, the sender resends at once instead of waiting for a timeout.',
+    },
+    'tcp-flow-control': {
+      title: 'Flow control',
+      line: 'Room left at the receiver',
+      description: 'The window the receiver announces shrinks to 2000, 1000 and 0, and at 0 the sender stops. Select the acknowledgements and follow "Room to receive" in the TCP envelope.',
+    },
+    'http-request': {
+      title: 'Request and response',
+      line: 'GET and 200 OK',
+      description: 'The browser asks for a page with GET, and the server sends it with 200 OK. Open the "HTTP messages" tab to read the whole request and response together.',
+    },
+    'http-connections': {
+      title: 'Persistent connections',
+      line: 'New each time, or reused',
+      description: 'The same two objects (a page and an image) are fetched. HTTP/1.0 opens a new connection per object, giving two conversations; HTTP/1.1 does it all on one. Compare the number of conversations and handshakes.',
+    },
+    'http-cookie': {
+      title: 'Cookies',
+      line: 'How a server recognises you',
+      description: 'The value in Set-Cookie of the first response comes back unchanged as Cookie in the second request. That is how the server knows it is the same user. Compare the two headers in the "HTTP messages" tab.',
+    },
+    'http-conditional': {
+      title: 'Conditional requests',
+      line: '304 when unchanged',
+      description: 'The second request uses If-Modified-Since to ask for the page only if it changed after that date. It has not, so the server answers 304 with no body. Compare the bodies of the two responses in the "HTTP messages" tab.',
+    },
+    'tls-start': {
+      title: 'Starting encryption',
+      line: 'What stays visible',
+      description: 'The first greeting (Client Hello) shows the name of the site in the clear. After the server says hello, everything is just "encrypted data". Select the packets in turn to see where reading stops being possible.',
+    },
+    ping: {
+      title: 'Ping',
+      line: 'Reachability and round trip',
+      description: '"Are you there?" is asked three times and answered three times. Requests and replies are paired by sequence number. The time between the two is how long the round trip to the destination took.',
+    },
+    traceroute: {
+      title: 'Tracing a route',
+      line: 'Finding routers with TTL',
+      description: 'Sending with a TTL of 1, 2, 3 makes each router along the way report that the packet ran out of hops. The addresses that send those notices are the path. Only the fourth probe reaches the destination.',
+    },
+    'ip-fragment': {
+      title: 'IP fragmentation',
+      line: '3000 bytes in 3 pieces',
+      description: 'A small ping fits in one packet, but a 3000-byte ping exceeds what one packet can carry (MTU 1500) and is split into three fragments. See how "Fragmentation" and "Identification" in the IPv4 envelope differ between them.',
+    },
+    'dns-no-such-name': {
+      title: 'Unknown name',
+      line: 'The answer to a typo',
+      description: 'www was mistyped as wwww. The DNS server did answer, and its answer is "there is no such name" (NXDOMAIN). Compare it with the "Silent DNS server" sample, where nothing comes back at all.',
+    },
+    'dns-silent': {
+      title: 'Silent DNS server',
+      line: 'Questions with no answer',
+      description: 'The same question is sent three times and nothing comes back. Without an IP address there is not even an attempt to connect to the website. This is one common reason why "the internet is down".',
+    },
+    'tcp-refused': {
+      title: 'Connection refused',
+      line: 'RST in reply to SYN',
+      description: 'The connection request (SYN) is turned down at once with RST. This is common when the computer was reached but no program is listening on that port. Compare it with "No reply to connect", where nothing comes back.',
+    },
+    'tcp-no-answer': {
+      title: 'No reply to connect',
+      line: 'Three SYNs, nothing back',
+      description: 'Three connection requests (SYN) and no reply. A firewall may be dropping them silently, the server may be off, or the address may be wrong. Unlike "Connection refused", not even an RST comes back.',
+    },
+    'tcp-reset': {
+      title: 'Connection reset',
+      line: 'RST mid-conversation',
+      description: 'The connection opened and data was exchanged, but the server cut it off with RST instead of saying goodbye with FIN. Compare it with the normal ending in "Closing a connection".',
+    },
+    'http-slow': {
+      title: 'Slow server',
+      line: 'Network time or server time',
+      description: 'Connecting took only 18 milliseconds, but the response comes 1.85 seconds later. The time goes into the server preparing its answer, not into the network. Compare the phases in the time breakdown above the conversation.',
+    },
+    'http-errors': {
+      title: 'Error codes',
+      line: '404 compared with 500',
+      description: 'Both servers were reached and both answered. 404 says there is no such page, so check the address. 500 says the server failed while handling the request, so the server is where to look. The first digit, 4 or 5, tells them apart.',
+    },
+
+    // not listed; only opened by links shared earlier
     trouble: {
       title: 'A network where things go wrong',
       description: 'A mistyped address, a server that is down, a firewall, a slow server and a dropped connection. Read the diagnosis to see what is wrong where.',
     },
-    'http-connections': {
-      title: 'HTTP non-persistent and persistent connections',
-      description: 'The same two objects (a page and an image) are fetched. HTTP/1.0 opens a new connection per object, giving two conversations; HTTP/1.1 does it all on one. Compare the number of conversations and handshakes.',
-    },
     'http-cookie-cache': {
       title: 'Cookies and conditional GET',
       description: 'Set-Cookie and Last-Modified from the first response come back as Cookie and If-Modified-Since in the second request, and the server answers 304 with no body. Compare the headers in the "HTTP messages" tab.',
-    },
-    'dns-records': {
-      title: 'DNS record types',
-      description: 'Five questions with one answer each: A (IPv4 address), CNAME (alias), AAAA (IPv6 address), MX (mail server), NS (name server). Select an answer packet and look at "Answer" in the DNS envelope.',
-    },
-    'udp-vs-tcp': {
-      title: 'UDP compared with TCP',
-      description: 'The same "hello" is sent and echoed back. UDP takes 2 packets and TCP takes 10. See which of the extra TCP packets belong to opening, acknowledging and closing.',
     },
     'tcp-open-close': {
       title: 'Opening and closing a TCP connection',
@@ -602,26 +729,6 @@ export const en: Messages = {
     'tcp-retransmit': {
       title: 'TCP retransmission: timeout and fast retransmit',
       description: 'In the first conversation no acknowledgement arrives, so the data is resent after 1 second and again after 2 (timeout, with the wait doubling). In the second, three duplicate ACKs trigger an immediate resend (fast retransmit). Compare the times on the left.',
-    },
-    'tcp-flow-control': {
-      title: 'TCP flow control',
-      description: 'The window the receiver announces shrinks to 2000, 1000 and 0, and at 0 the sender stops. Select the acknowledgements and follow "Room to receive" in the TCP envelope.',
-    },
-    dhcp: {
-      title: 'Getting an IP address with DHCP',
-      description: 'Four steps: Discover, Offer, Request, ACK. Notice that the device has no address yet, so it sends from 0.0.0.0 to everyone (255.255.255.255), and look at the router, DNS server and lease time that come with the address.',
-    },
-    'ip-fragment': {
-      title: 'IP fragmentation',
-      description: 'A small ping fits in one packet, but a 3000-byte ping exceeds what one packet can carry (MTU 1500) and is split into three fragments. See how "Fragmentation" and "Identification" in the IPv4 envelope differ between them.',
-    },
-    traceroute: {
-      title: 'traceroute: finding the path with TTL',
-      description: 'Sending with a TTL of 1, 2, 3 makes each router along the way report that the packet ran out of hops. The addresses that send those notices are the path. Only the fourth probe reaches the destination.',
-    },
-    arp: {
-      title: 'Finding a MAC address with ARP',
-      description: 'Knowing only the IP address of the router, the device asks everyone (broadcast) for its MAC address, and only then can it send a ping. Compare the destination device of the question (ff:ff:…) with that of the answer in the Ethernet envelope.',
     },
   },
   sampleBodyLine: 'Like salmon swimming upstream, packets find their way.',
@@ -678,16 +785,43 @@ export const en: Messages = {
     showing: (layer) => `Showing the ${layer} part`,
     hoverHint: 'Hover an envelope, or click it to open it. Hover a byte to see which envelope it belongs to.',
     hexLimit: (limit, total) => `Only the first ${limit} bytes are shown (${total} in total).`,
-    welcomeTitle: 'Read packets in plain language',
-    welcomeIntro: 'WireSalmon is a learning tool that groups the packets crossing your network into conversations: who talked to whom, and about what.',
-    privacy: 'Captures are decoded inside this browser and sent nowhere. You can check for yourself: keep the Network tab of the developer tools open while you load a file.',
-    step1Title: 'Start with the sample',
-    step1Body: 'Look around right away, without capturing anything yourself.',
-    step2Title: 'Open a capture file',
-    step2Body: 'Drop a .pcap or .pcapng file saved by Wireshark or tcpdump onto this window. The file is read inside your browser only.',
-    step3Title: 'Live capture',
-    step3On: 'Pick a network above (usually Wi-Fi or Ethernet), press "Live capture", then open a website.',
-    step3Off: 'Available when you run it on your own computer with npm run dev and Wireshark (with Npcap) is installed.',
+  },
+
+  home: {
+    intro: 'Wireshark for students. Packets explained in words that are easier to read.',
+    openTour: 'Open this capture',
+    openFile: 'Open my capture file',
+    privacy: 'You can also drop a .pcap or .pcapng file anywhere on this window. Files are read inside this browser and sent nowhere.',
+    me: 'My computer',
+    dnsServer: 'DNS server',
+    tour: [
+      { say: '“What is the address of example.com?”', why: 'Computers reach each other by numeric IP address, so the name has to be looked up first.' },
+      { say: '“It is 93.184.216.34”', why: 'Now your computer knows where to connect.' },
+      { say: '“May I connect?”', why: 'SYN is the signal to start a connection. Nothing about the page has been said yet.' },
+      { say: '“Sure, I am ready too”', why: 'One packet carries both ACK (got it) and SYN (let us start).' },
+      { say: '“The front page, please”', why: 'GET means fetch, and / is the front page.' },
+      { say: '“Here you are”', why: '200 OK means the request succeeded.' },
+    ],
+    layersTitle: 'Layer-by-layer analysis',
+    layersIntro: 'What each layer of the selected packet means, and where it sits in the raw bytes',
+    layersPick: 'Layer to look at',
+    packet: (no, bytes) => `Packet ${no} · ${bytes} bytes`,
+    bytesHint: 'Hover a byte to see which layer it belongs to.',
+    moreFields: (n) => `The real view lists ${n} more.`,
+    samplesTitle: 'Learning samples',
+    samplesView: 'How samples are grouped',
+    byStep: 'Learning order',
+    byLayer: 'Layer order',
+    liveTitle: 'Live capture',
+    liveOn: 'Pick a network, start, then open a website.',
+    liveStart: 'Start live capture',
+    liveOff: 'Available when you run WireSalmon on your own computer.',
+    liveHow: 'How to set it up',
+    liveSteps: [
+      'Install Wireshark. On Windows, include Npcap.',
+      'Get the WireSalmon repository, then run npm install and npm run dev.',
+      'Open localhost:5173 in your browser, and the start button appears here.',
+    ],
   },
 
   share: {
