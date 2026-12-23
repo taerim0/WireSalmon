@@ -81,20 +81,20 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, firstI
 
 type Row = { kind: 'stage'; text: string; height: number } | { kind: 'packet'; packet: Packet; lines: string[]; height: number };
 
-/** 대화의 앞에서부터 packets까지를 그림으로 그린다 */
-export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, string>, L: Messages): HTMLCanvasElement {
+/** 대화의 앞에서부터 packets까지를 그림으로 그린다. 좁게 그리면 글이 더 여러 줄로 나뉜다. */
+export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, string>, L: Messages, width = WIDTH): HTMLCanvasElement {
   const t = theme();
   const font = (size: number, weight = 400) => `${weight} ${size}px ${t.font}`;
   const scratch = document.createElement('canvas').getContext('2d')!;
   const arrowLeft = PAD + TIME_COL;
-  const arrowRight = WIDTH - PAD;
+  const arrowRight = width - PAD;
   const labelWidth = arrowRight - arrowLeft - 28;
 
   // 1. 줄 나누기와 높이 계산
   scratch.font = font(17, 700);
-  const titleLines = wrap(scratch, flowTitle(flow, names, L), WIDTH - PAD * 2, 0);
+  const titleLines = wrap(scratch, flowTitle(flow, names, L), width - PAD * 2, 0);
   scratch.font = font(13);
-  const guideLines = wrap(scratch, flowGuide(flow, L), WIDTH - PAD * 2);
+  const guideLines = wrap(scratch, flowGuide(flow, L), width - PAD * 2);
   const rows: Row[] = [];
   packets.forEach((p, i) => {
     if (p.stage && p.stage !== packets[i - 1]?.stage) rows.push({ kind: 'stage', text: L.flow.stages[p.stage], height: 30 });
@@ -113,12 +113,12 @@ export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, strin
 
   // 2. 그리기
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH * scale;
+  canvas.width = Math.round(width * scale);
   canvas.height = height * scale;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(scale, scale);
   ctx.fillStyle = t.bg;
-  ctx.fillRect(0, 0, WIDTH, height);
+  ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = 'top';
 
   const roundRect = (x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string) => {
@@ -157,7 +157,7 @@ export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, strin
 
   // 양쪽 상대
   const end = (role: string, name: string, addr: string, right: boolean) => {
-    const w = 300;
+    const w = Math.min(300, (arrowRight - arrowLeft - 12) / 2);
     const x = right ? arrowRight - w : arrowLeft;
     roundRect(x, y, w, 52, 8, t.soft, t.line);
     ctx.textAlign = right ? 'right' : 'left';

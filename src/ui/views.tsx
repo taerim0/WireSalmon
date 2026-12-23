@@ -3,10 +3,7 @@ import { endpointAddr, endpointName, flowGuide, flowTitle } from '../core/descri
 import { findings } from '../core/diagnose.ts';
 import { TCP_FLAGS } from '../core/dissect.ts';
 import { timing } from '../core/timing.ts';
-import type { RawPacket } from '../core/reader.ts';
 import { PacketDetail } from './Detail.tsx';
-import { copyFlowImage, drawFlow, saveFlowImage } from './exportFlow.ts';
-import { SharePanel } from './Share.tsx';
 import type { Flow, LayerId, Packet, Stage } from '../core/types.ts';
 import type { Messages } from '../i18n/index.ts';
 import { useMessages } from './locale.ts';
@@ -413,44 +410,5 @@ export function Verdict({ flow, names, now }: { flow: Flow; names: Map<string, s
         </div>
       )}
     </div>
-  );
-}
-
-/** 대화를 링크나 이미지로 내보낸다 */
-export function ShareView({ flow, raws, names, limit }: { flow: Flow; raws: RawPacket[]; names: Map<string, string>; limit: number }) {
-  return (
-    <div className="share-view">
-      <SharePanel flow={flow} raws={raws} />
-      <div className="share-image">
-        <ExportButtons flow={flow} shown={flow.packets.slice(0, limit)} names={names} />
-      </div>
-    </div>
-  );
-}
-
-/** 지금 보이는 대화 흐름을 이미지로 저장하거나 복사한다 */
-function ExportButtons({ flow, shown, names }: { flow: Flow; shown: Packet[]; names: Map<string, string> }) {
-  const L = useMessages();
-  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
-  const draw = () => drawFlow(flow, shown, names, L);
-  const name = `wiresalmon-${flow.id}-${flow.app.toLowerCase()}.png`;
-  async function copyImage() {
-    try {
-      await copyFlowImage(draw());
-      setCopy('done');
-    } catch {
-      setCopy('failed');
-    }
-    setTimeout(() => setCopy('idle'), 2000);
-  }
-  return (
-    <>
-      <button className="btn" onClick={() => void saveFlowImage(draw(), name)}>
-        {L.ui.exportImage}
-      </button>
-      <button className="btn" onClick={() => void copyImage()}>
-        {copy === 'done' ? L.ui.copied : copy === 'failed' ? L.ui.copyFailed : L.ui.copyImage}
-      </button>
-    </>
   );
 }
