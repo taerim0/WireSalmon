@@ -553,4 +553,48 @@ const marked = trouble.packets.filter((p) => packetProblem(p, problemOf(diagnose
 assert.deepEqual(marked.map((p) => p.no), [2, 4, 6, 7, 35, 45, 54, 55, 59]);
 assert.ok(english.packets.every((p) => packetProblem(p, undefined) === null));
 
+// chunked 본문 뒤에 덧붙인 헤더가 있어도 다음 메시지를 잇는다
+const chunkedOf = (tail: string) => parseHttp(reassemble([{ offset: 0, no: 1, data: bytesOf(`HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n${tail}`) }], 0), 'response');
+assert.deepEqual(chunkedOf('X-A: 1\r\nX-B: 2\r\n\r\nHTTP/1.1 304 Not Modified\r\n\r\n').map((r) => [r.status, r.state]), [[200, 'complete'], [304, 'complete']]);
+assert.equal(chunkedOf('X-A: 1\r\n')[0].state, 'cut');
+
+// 길이를 알리지 않은 응답도 잇다가 멈췄으면 그 까닭을 남긴다
+const snappedOpen = reassemble([{ offset: 0, no: 1, data: bytesOf('HTTP/1.0 200 OK\r\n\r\nabc'), short: true }], 0);
+assert.deepEqual([parseHttp(snappedOpen, 'response')[0].cutBy, open.cutBy], ['short', undefined]);
+
+// 반올림해 1000ms가 되는 시간은 초로 적는다
+assert.deepEqual([ko.timing.duration(999.7), en.timing.duration(999.7), en.timing.duration(999.4)], ['1.00초', '1.00 s', '999 ms']);
+
+// 이더넷 + IPv4 프레임 (체크섬은 해석에 쓰지 않아 비워 둔다)
+const be = (n: number) => [(n >> 8) & 255, n & 255];
+const addr = (ip: string) => ip.split('.').map(Number);
+const ipv4Of = (src: string, dst: string, proto: number, payload: number[]) => [0x45, 0, ...be(20 + payload.length), 0, 0, 0, 0, 64, proto, 0, 0, ...addr(src), ...addr(dst), ...payload];
+const raw = (ts: number, ip: number[]) => ({ ts, linkType: 1, data: new Uint8Array([...new Array(12).fill(2), 8, 0, ...ip]), origLen: 14 + ip.length });
+const tcpOf = (sp: number, dp: number, seq: number, ack: number, flags: number) => [...be(sp), ...be(dp), 0, 0, ...be(seq), 0, 0, ...be(ack), 0x50, flags, 0xff, 0xff, 0, 0, 0, 0];
+
+// 오류 알림이 먼저 잡혀도 끝점은 원래 패킷의 양 끝이고, TCP 분석을 한다
+const [me, server, router] = ['192.168.0.10', '203.0.113.7', '10.0.0.1'];
+const syn = ipv4Of(me, server, 6, tcpOf(50000, 443, 1, 0, 0x02));
+const noticed = new Session(en);
+for (const r of [
+  raw(1, ipv4Of(router, me, 1, [3, 1, 0, 0, 0, 0, 0, 0, ...syn.slice(0, 28)])),
+  raw(2, syn),
+  raw(2.02, ipv4Of(server, me, 6, tcpOf(443, 50000, 9, 2, 0x12))),
+])
+  noticed.add(r);
+const [late] = noticed.flows;
+assert.equal(noticed.flows.length, 1);
+assert.deepEqual([late.a.addr, late.a.port, late.b.addr, late.b.port, late.app], [me, 50000, server, 443, 'TCP']);
+assert.deepEqual(noticed.packets.map((p) => p.fromA), [false, true, false]);
+assert.deepEqual([late.tcp?.syn, late.tcp?.synAck, phase(late, 'connect')], [true, true, 20]);
+
+// DNS 조회 직후의 QUIC 대화도 조회 시간을 나눠 보여 준다
+const looked = new Session(en);
+for (const r of session.rawsOf(session.flows[4])) looked.add(r);
+const answeredAt = looked.lastTs;
+looked.add(raw(answeredAt + 0.01, ipv4Of(me, server, 17, [...be(50001), ...be(443), ...be(12), 0, 0, 0xc0, 0, 0, 1])));
+const quic = looked.flows[1];
+assert.equal(quic.app, 'QUIC');
+assert.deepEqual(timing(quic).phases.map((p) => [p.kind, p.ms]), [['dns', quic.lookup!.ms]]);
+
 console.log('all checks passed');

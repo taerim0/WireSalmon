@@ -414,6 +414,7 @@ export function createDissector(L: Messages) {
       const t = inner + (d[inner] & 15) * 4;
       if (t + 8 <= end && (innerProto === 1 || innerProto === 6 || innerProto === 17)) {
         about = `${innerSrc} → ${innerDst}`;
+        p.about = { proto: IP_PROTO[innerProto], src: innerSrc, dst: innerDst, ...(innerProto === 1 ? {} : { srcPort: u16(d, t), dstPort: u16(d, t + 2) }) };
         if (innerProto === 1) {
           p.flowKey = pairKey('icmp', innerSrc, innerDst);
           p.appLabel = 'PING';

@@ -44,8 +44,10 @@ export function timing(flow: Flow): Timing {
     return -1;
   };
 
+  // TCP가 아닌 QUIC 대화에도 직전의 조회가 이어져 있을 수 있다
+  if (flow.lookup) add('dns', flow.lookup.ms);
+
   if (flow.tcp) {
-    if (flow.lookup) add('dns', flow.lookup.ms);
     const syn = first((p) => p.fromA && p.tcp && (p.tcp.flags & (SYN | ACK)) === SYN);
     const synAck = syn < 0 ? -1 : first((p) => !p.fromA && p.tcp && (p.tcp.flags & (SYN | ACK)) === (SYN | ACK), syn);
     if (synAck >= 0) add('connect', ms(packets[syn], packets[synAck]));

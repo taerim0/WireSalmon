@@ -72,6 +72,8 @@ export interface Packet {
   names?: [string, string][];
   /** 주소만으로 방향을 알 수 없을 때(DHCP 등) 해석기가 직접 지정 */
   fromClient?: boolean;
+  /** 오류 알림일 때, 문제가 된 원래 패킷의 종류와 양 끝. 알림으로 대화가 시작되면 이것으로 끝점을 정한다. */
+  about?: { proto: string; src: string; dst: string; srcPort?: number; dstPort?: number };
   truncated?: boolean;
   info?: PacketInfo;
   flowId?: number;
