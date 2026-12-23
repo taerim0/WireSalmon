@@ -13,7 +13,8 @@ import { HttpMessages } from './Messages.tsx';
 import { turnPage } from './motion.ts';
 import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
-import { FlowList, PacketTable, PAGE, ShareView, StepView, Verdict, WholeFlow } from './views.tsx';
+import { PacketTable } from './Table.tsx';
+import { FlowList, PAGE, ShareView, StepView, Verdict, WholeFlow } from './views.tsx';
 
 interface CaptureInterface {
   id: string;
@@ -60,6 +61,8 @@ export function App() {
   const [flowId, setFlowId] = useState<number | null>(null);
   const [packetNo, setPacketNo] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('all');
+  /** 전체 패킷 표에서 고른 줄 */
+  const [rowNo, setRowNo] = useState<number | null>(null);
   /** "더 보기"로 늘린 패킷 수. 그 대화에만 적용된다. */
   const [extended, setExtended] = useState({ flow: -1, limit: PAGE });
   const [query, setQuery] = useState('');
@@ -190,6 +193,7 @@ export function App() {
     setError(null);
     setFlowId(null);
     setPacketNo(null);
+    setRowNo(null);
     setTab('all');
     setExtended({ flow: -1, limit: PAGE });
     setQuery('');
@@ -270,7 +274,11 @@ export function App() {
   }
 
   function showTab(next: Tab) {
-    turnPage(() => setTab(next), next === view);
+    turnPage(() => {
+      // 보던 패킷이 있으면 표에서도 그 줄부터 보여 준다
+      if (next === 'packets' && packet) setRowNo(packet.no);
+      setTab(next);
+    }, next === view);
   }
 
   function showFlow(id: number) {
@@ -335,6 +343,8 @@ export function App() {
   // 다른 탭에서 고른 패킷이 뒤쪽에 있으면 거기까지 그린다
   const at = packet && flow ? flow.packets.indexOf(packet) + 1 : 0;
   const limit = Math.max(flow && extended.flow === flow.id ? extended.limit : PAGE, Math.ceil(at / PAGE) * PAGE);
+  // 검색으로 고른 줄이 빠졌으면 첫 줄을 본다
+  const row = packets.find((p) => p.no === rowNo) ?? packets[0];
   const manyFlows = (session?.flows.length ?? 0) > MANY_FLOWS;
   const count = (n: number) => n.toLocaleString(L.tag);
 
@@ -446,7 +456,7 @@ export function App() {
                 names={session.names}
                 t0={session.t0}
                 problems={problems}
-                selected={flow?.id ?? null}
+                selected={(view === 'packets' ? row?.flowId : flow?.id) ?? null}
                 onSelect={showFlow}
               />
             </aside>
@@ -455,6 +465,7 @@ export function App() {
               <div className="card center-head">
                 <div>
                   <h1>{view === 'packets' ? L.ui.allPackets : flow ? flowTitle(flow, session.names, L) : ''}</h1>
+                  {view === 'packets' && <p className="muted">{L.row.intro(flows.length, packets.length, Math.max(0, session.lastTs - session.t0).toFixed(1))}</p>}
                   {flow && view !== 'packets' && <Verdict key={flow.id} flow={flow} names={session.names} now={session.lastTs} />}
                 </div>
                 <div className="views" role="group" aria-label={L.ui.views}>
@@ -479,10 +490,17 @@ export function App() {
                   </button>
                 </div>
               </div>
-              {view === 'packets' ? (
-                <PacketTable packets={packets} t0={session.t0} selected={packet?.no ?? null} onSelect={(p) => openPacket(p.no, p.flowId ?? null)} />
-              ) : !flow ? (
+              {!flow ? (
                 <p className="empty">{running ? L.ui.waiting : L.ui.noMatch}</p>
+              ) : view === 'packets' ? (
+                <PacketTable
+                  session={session}
+                  packets={packets}
+                  problems={problems}
+                  selected={row.no}
+                  onSelect={setRowNo}
+                  onOpen={(p) => openPacket(p.no, p.flowId!)}
+                />
               ) : view === 'messages' ? (
                 <HttpMessages key={flow.id} flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
               ) : view === 'share' ? (

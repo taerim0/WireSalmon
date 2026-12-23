@@ -77,6 +77,8 @@ export interface Packet {
   flowId?: number;
   fromA?: boolean;
   stage?: Stage;
+  /** 앞서 보낸 것을 다시 보낸 패킷 */
+  resent?: boolean;
 }
 
 export interface Endpoint {

@@ -156,6 +156,7 @@ export class Session {
           s.dataBytes += t.payloadLen;
         } else {
           retransmit = true;
+          p.resent = true;
           s.retransmits++;
         }
       } else {
@@ -177,6 +178,7 @@ export class Session {
         p.summary = m.synAck;
       } else {
         p.summary = s.syn ? m.synRetry : m.syn;
+        if (s.syn) p.resent = true;
         s.syn = true;
         s.synFromA = p.fromA;
       }
