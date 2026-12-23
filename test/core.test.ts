@@ -3,6 +3,7 @@ import { flowStatus, flowTitle } from '../src/core/describe.ts';
 import { diagnose, problemOf } from '../src/core/diagnose.ts';
 import { CaptureReader } from '../src/core/reader.ts';
 import { buildTroubleSample, buildWebVisitSample, COURSE, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
+import { playback, realTime, shortName } from '../src/core/playback.ts';
 import { explainRow, packetProblem } from '../src/core/row.ts';
 import { decodeShare, encodeShare, flowCapture, ShareError } from '../src/core/share.ts';
 import { Session } from '../src/core/session.ts';
@@ -467,6 +468,45 @@ await assert.rejects(decodeShare(await encodeShare(new Uint8Array(5 * 1024 * 102
 const linkValue = await encodeShare(sample, true);
 await assert.rejects(decodeShare(linkValue.slice(0, Math.floor(linkValue.length / 2))), ShareError, 'cut link');
 
+// 재생: 어떤 대화든 시각이 말이 되어야 하고, 재생 위치로 모든 패킷을 찾아갈 수 있어야 한다
+function checkPlayback(f: Flow) {
+  const play = playback(f);
+  assert.equal(play.trips.length, f.packets.length);
+  assert.ok(play.oneWay > 0 && play.length > 0 && Number.isFinite(play.length));
+  let before = 0;
+  for (const part of play.parts) {
+    assert.ok(part.at === before && part.length > 0 && part.real > 0);
+    before = part.at + part.length;
+  }
+  for (const trip of play.trips) {
+    assert.ok(trip.arrive > trip.depart);
+    const { t, idle } = realTime(play, trip.shown);
+    const next = play.trips[play.trips.indexOf(trip) + 1];
+    assert.ok(trip.shown >= 0 && trip.shown <= play.length && idle === 0 && (!next || next.leaves >= trip.shown - 1e-6), `${f.app} ${trip.packet.no}`);
+    assert.ok(t > trip.depart - 1e-6 && t < trip.arrive, `${f.app} ${trip.packet.no}: ${trip.depart} ${t} ${trip.arrive}`);
+    assert.ok(shortName(trip.packet, en));
+  }
+  return play;
+}
+for (const { build } of SAMPLES) for (const f of load(build('x')).flows) checkPlayback(f);
+const quick = load(SAMPLES.find((s) => s.id === 'tcp-fast-retransmit')!.build('')).flows[0];
+const fastPlay = checkPlayback(quick);
+assert.equal(fastPlay.near, 'a');
+assert.equal(Math.round(fastPlay.rtt!), 18);
+assert.deepEqual(fastPlay.trips.filter((t) => t.fate === 'lost').map((t) => t.packet.no), [5]);
+// 서버 쪽에서 잡은 캡처라면 확인이 빨리 나가는 쪽이 서버이다
+const atServer = { ...quick, packets: quick.packets.map((p) => ({ ...p, ts: p.fromA ? p.ts + 0.009 : p.ts - 0.0085 })).sort((x, y) => x.ts - y.ts) };
+assert.equal(playback(atServer).near, 'b');
+// 답이 한 번도 없으면 도착했는지 알 수 없고, 다시 보낸 것보다 앞선 요청은 사라진 것으로 본다
+const silent = trouble.flows.find((f) => f.tcp && f.packets.length > 1 && f.packets.every((p) => p.fromA))!;
+const silentPlay = checkPlayback(silent);
+assert.equal(silentPlay.rtt, null);
+assert.deepEqual(silentPlay.trips.map((t) => t.fate), silent.packets.map((_, i) => (i < silent.packets.length - 1 ? 'lost' : 'unknown')));
+// 2초 쉬는 구간은 줄여서 재생하되, 실제 길이를 알려 준다
+const cookie = checkPlayback(load(SAMPLES.find((s) => s.id === 'http-cookie')!.build('')).flows[0]);
+const rest = cookie.parts.find((p) => p.idle)!;
+assert.ok(cookie.length < 250 && rest.real > 1900 && realTime(cookie, rest.at + 1).idle === rest.real);
+
 // 아무렇게나 망가진 캡처를 해석해도 해석기, 진단, 시간 분해, 메시지 잇기가 죽으면 안 된다
 let seed = 12345;
 const random = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
@@ -487,6 +527,7 @@ for (const entry of SAMPLES) {
       flowTitle(f, s.names, en);
       flowStatus(f, en);
       httpConversation(f);
+      checkPlayback(f);
     }
     for (const p of s.packets) explainRow(p, s.packets[p.no - 2], s.flows[p.flowId! - 1], s.names, s.t0, en);
   }

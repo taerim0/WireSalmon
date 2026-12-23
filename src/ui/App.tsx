@@ -14,6 +14,7 @@ import { turnPage } from './motion.ts';
 import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
 import { PacketTable } from './Table.tsx';
+import { PlayView } from './Play.tsx';
 import { ShareView } from './Share.tsx';
 import { FlowList, PAGE, StepView, Verdict, WholeFlow } from './views.tsx';
 
@@ -41,7 +42,7 @@ function errorText(error: AppError, L: Messages): string {
 const MANY_FLOWS = 10;
 
 /** all은 전체 흐름, one은 하나씩 보기다 */
-type Tab = 'all' | 'one' | 'messages' | 'packets' | 'share';
+type Tab = 'all' | 'one' | 'play' | 'messages' | 'packets' | 'share';
 
 /** 주소에는 다시 만들 수 있는 샘플 ID만 남긴다. 파일과 실시간 캡처는 저장하지 않는다. (공유 링크는 사용자가 직접 복사할 때만 만든다) */
 function setSampleLocation(id: string | null) {
@@ -478,6 +479,9 @@ export function App() {
                       {L.ui.viewOne}
                     </button>
                   </span>
+                  <button aria-pressed={view === 'play'} onClick={() => showTab('play')}>
+                    {L.ui.tabPlay}
+                  </button>
                   {hasMessages && (
                     <button aria-pressed={view === 'messages'} onClick={() => showTab('messages')}>
                       {L.ui.tabMessages}
@@ -502,6 +506,8 @@ export function App() {
                   onSelect={setRowNo}
                   onOpen={(p) => openPacket(p.no, p.flowId!)}
                 />
+              ) : view === 'play' ? (
+                <PlayView key={flow.id} flow={flow} names={session.names} limit={limit} start={packet ?? null} />
               ) : view === 'messages' ? (
                 <HttpMessages key={flow.id} flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
               ) : view === 'share' ? (

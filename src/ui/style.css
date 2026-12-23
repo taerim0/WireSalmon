@@ -1554,6 +1554,305 @@ div.msg-line[data-on='true'] {
   }
 }
 
+/* 움직여 보기 */
+.play-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+}
+
+.play-card {
+  flex: none;
+  padding: 18px 24px;
+}
+
+.play-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+
+.play-title h2 {
+  font-size: 20px;
+}
+
+.play-title .muted,
+.play-list .muted {
+  font-variant-numeric: tabular-nums;
+}
+
+.play-stage {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) minmax(150px, 220px);
+  margin-top: 14px;
+}
+
+.play-side {
+  min-width: 0;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+
+.play-side.me,
+.play-packet.me,
+.play-marks .me,
+.play-list .me {
+  --c: var(--accent);
+}
+
+.play-side.peer,
+.play-packet.peer,
+.play-marks .peer,
+.play-list .peer {
+  --c: var(--peer);
+}
+
+.play-side h3 {
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.play-side dl {
+  margin: 0;
+}
+
+.play-side dt {
+  margin-top: 10px;
+}
+
+.play-side dd {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 줄 높이 34px, 6줄. ui/Play.tsx의 LANE, LANES와 같아야 한다. */
+.play-air {
+  position: relative;
+  height: 204px;
+  margin: 0 6px;
+  background: repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px);
+}
+
+.play-packet {
+  position: absolute;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--c);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.play-packet.gone {
+  background: var(--panel);
+  color: var(--bad);
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+.play-quiet {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--muted);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+/* 설명 길이가 달라도 아래 버튼이 움직이지 않게 자리를 정해 둔다 */
+.play-now {
+  height: 54px;
+  margin-top: 14px;
+}
+
+.play-now p,
+.play-now b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play-now b {
+  font-size: 18px;
+}
+
+.play-card input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.play-marks {
+  position: relative;
+  height: 14px;
+  margin: 0 8px;
+}
+
+.play-marks i {
+  position: absolute;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--c);
+  transform: translateX(-50%);
+}
+
+.play-controls,
+.play-speeds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.play-controls {
+  margin: 12px 0;
+}
+
+.play-controls .primary {
+  min-width: 108px;
+}
+
+.play-speeds {
+  margin-left: auto;
+}
+
+.play-speeds button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.play-speeds button:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.play-speeds button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.play-list {
+  position: relative;
+  flex: 1 0 150px;
+  height: 0;
+  padding: 8px;
+  overflow: auto;
+}
+
+.play-list button {
+  display: grid;
+  grid-template-columns: 72px 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.play-list button:hover {
+  background: var(--bg);
+}
+
+.play-list button:focus-visible {
+  outline-offset: -3px;
+}
+
+.play-list button[data-state='waiting'] {
+  color: var(--muted);
+}
+
+.play-list button[data-state='flying'] {
+  background: var(--accent-soft);
+}
+
+.play-list i {
+  color: var(--c);
+  font-style: normal;
+  font-weight: 700;
+}
+
+@media (max-width: 1100px) {
+  .play-stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .play-air {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin: 0 36px;
+  }
+}
+
+@media (max-width: 900px) {
+  .play-view {
+    gap: 12px;
+    overflow: visible;
+  }
+  .play-card {
+    padding: 14px 12px;
+  }
+  .play-side {
+    padding: 12px;
+  }
+  .play-now {
+    height: 80px;
+  }
+  .play-now b {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.4;
+  }
+  .play-speeds {
+    margin-left: 0;
+  }
+  .play-list {
+    flex: none;
+    height: 320px;
+  }
+  .play-list button {
+    grid-template-columns: 62px 16px minmax(0, 1fr);
+    gap: 8px;
+    padding: 4px 8px;
+  }
+  .play-list button > :last-child:not(:empty) {
+    grid-column: 3;
+  }
+  .play-list button > :last-child:empty {
+    display: none;
+  }
+}
+
 /* 공유 */
 .share-view {
   flex: 1;
