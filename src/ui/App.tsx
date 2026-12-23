@@ -77,7 +77,7 @@ export function App() {
   const socket = useRef<WebSocket | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const openMenu = useRef<HTMLDivElement>(null);
-  /** 공유 링크를 푸는 동안 다른 캡처를 열면 늦게 끝난 결과를 버리기 위한 번호 */
+  /** 공유 링크를 풀거나 파일을 읽는 동안 다른 캡처를 열면 늦게 끝난 결과를 버리기 위한 번호 */
   const loadRequest = useRef(0);
   /** 샘플을 보고 돌아왔을 때 첫 화면에서 보던 자리 */
   const homeScroll = useRef(0);
@@ -224,7 +224,9 @@ export function App() {
 
   async function openFile(file: File | undefined) {
     if (!file) return;
+    const request = ++loadRequest.current;
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (request !== loadRequest.current) return;
     turnPage(() => loadBytes(bytes, { kind: 'file', name: file.name }));
   }
 
@@ -364,7 +366,12 @@ export function App() {
           <button className="home" onClick={goHome} title={L.ui.goHome}>
             <img className="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={24} height={24} /> WireSalmon
           </button>
-          <input ref={fileInput} type="file" accept=".pcap,.pcapng,.cap" hidden onChange={(e) => void openFile(e.target.files?.[0])} />
+          <input ref={fileInput} type="file" accept=".pcap,.pcapng,.cap" hidden onChange={(e) => {
+            const file = e.target.files?.[0];
+            // 비워 두지 않으면 같은 파일을 다시 골랐을 때 change 이벤트가 오지 않는다
+            e.target.value = '';
+            void openFile(file);
+          }} />
           {/* 첫 화면에는 같은 버튼이 본문에 있다 */}
           {source && (
             <>
