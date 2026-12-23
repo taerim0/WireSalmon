@@ -24,6 +24,7 @@ Wireshark shows you one packet per line. A beginner wants to know *what just hap
 
   ![One at a time: a packet with its neighbours, and its layer opened into fields beside the raw bytes](docs/images/packet.en.png)
 
+- **Playback** — watch the packets of a conversation travel between the two sides at a slowed-down pace, pause, or step packet by packet. Packets that seem to have been lost vanish on the way. A capture only has the times seen from one place, so the times on the other side are estimated from the round trip.
 - **Korean and English** — switch languages from the top bar at any time, even with a capture open. The choice is remembered, and the first visit follows the browser language.
 - **Light and dark** — follows the system theme until you pick one from the top bar.
 - **Three ways in** — built-in samples, `.pcap` / `.pcapng` files (drag and drop), or live capture.
