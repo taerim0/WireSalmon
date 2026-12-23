@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { endpointAddr, endpointName, flowGuide, flowTitle } from '../core/describe.ts';
 import { findings } from '../core/diagnose.ts';
 import { TCP_FLAGS } from '../core/dissect.ts';
@@ -452,55 +452,5 @@ function ExportButtons({ flow, shown, names }: { flow: Flow; shown: Packet[]; na
         {copy === 'done' ? L.ui.copied : copy === 'failed' ? L.ui.copyFailed : L.ui.copyImage}
       </button>
     </>
-  );
-}
-
-const ROW = 34;
-
-/** Wireshark식 전체 패킷 목록. 보이는 줄만 그린다. */
-export function PacketTable(props: { packets: Packet[]; t0: number; selected: number | null; onSelect: (p: Packet) => void }) {
-  const { packets, t0, selected, onSelect } = props;
-  const L = useMessages();
-  const ref = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState(0);
-  const [height, setHeight] = useState(600);
-  // 패킷을 보고 돌아오면 보던 줄이 다시 보이게 한다
-  useLayoutEffect(() => {
-    const at = packets.findIndex((p) => p.no === selected);
-    if (at > 0) ref.current!.scrollTop = Math.max(0, at * ROW - ref.current!.clientHeight / 2);
-  }, []);
-  useEffect(() => {
-    const el = ref.current!;
-    const observer = new ResizeObserver(() => setHeight(el.clientHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  const first = Math.max(0, Math.floor(top / ROW) - 10);
-  const last = Math.min(packets.length, first + Math.ceil(height / ROW) + 20);
-  return (
-    <div className="ptable" ref={ref} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
-      <div className="prow phead">
-        <span>{L.ui.colNo}</span>
-        <span>{L.ui.colTime}</span>
-        <span>{L.ui.colSrc}</span>
-        <span>{L.ui.colDst}</span>
-        <span>{L.ui.colKind}</span>
-        <span>{L.ui.colWhat}</span>
-      </div>
-      <div style={{ height: packets.length * ROW, position: 'relative' }}>
-        {packets.slice(first, last).map((p, i) => (
-          <button key={p.no} className={`prow ${p.no === selected ? 'on' : ''}`} style={{ top: (first + i) * ROW }} onClick={() => onSelect(p)}>
-            <span className="mono">{p.no}</span>
-            <span className="mono">{seconds(p.ts, t0, L)}</span>
-            <span className="mono">{p.src}</span>
-            <span className="mono">{p.dst}</span>
-            <span>
-              <Badge app={p.proto} />
-            </span>
-            <span>{p.summary}</span>
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }

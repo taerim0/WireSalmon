@@ -3,6 +3,7 @@ import { flowStatus, flowTitle } from '../src/core/describe.ts';
 import { diagnose, problemOf } from '../src/core/diagnose.ts';
 import { CaptureReader } from '../src/core/reader.ts';
 import { buildTroubleSample, buildWebVisitSample, COURSE, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
+import { explainRow, packetProblem } from '../src/core/row.ts';
 import { decodeShare, encodeShare, flowCapture, ShareError } from '../src/core/share.ts';
 import { Session } from '../src/core/session.ts';
 import { httpConversation, pairExchanges, parseHttp, reassemble } from '../src/core/stream.ts';
@@ -487,7 +488,28 @@ for (const entry of SAMPLES) {
       flowStatus(f, en);
       httpConversation(f);
     }
+    for (const p of s.packets) explainRow(p, s.packets[p.no - 2], s.flows[p.flowId! - 1], s.names, s.t0, en);
   }
 }
+
+// 표에서 고른 줄은 칸마다 그 패킷의 값으로 설명한다
+const cellsOf = (s: Session, no: number, L = en) => explainRow(s.packets[no - 1], s.packets[no - 2], s.flows[s.packets[no - 1].flowId! - 1], s.names, s.t0, L);
+const getCells = cellsOf(english, 12);
+assert.deepEqual(getCells.map((c) => c.value), ['0.651 s', '192.168.0.10', 'example.com (93.184.216.34)', 'HTTP', '165 bytes', '12']);
+assert.match(getCells[0].help!, /0\.651 s after the first.* 0\.002 s after/);
+assert.match(getCells[2].help!, /named example\.com.* Port 80 is used for HTTP/);
+assert.match(getCells[4].help!, /54 bytes.*111 bytes/);
+assert.match(cellsOf(english, 1)[1].help!, /not been given an address/);
+assert.match(cellsOf(english, 1)[2].help!, /everyone/);
+assert.match(cellsOf(trace, 2)[1].help!, /router/);
+for (const { id } of SAMPLES) {
+  for (const L of [ko, en]) {
+    const s = load(SAMPLES.find((x) => x.id === id)!.build('x'), undefined, L);
+    for (const p of s.packets) for (const c of cellsOf(s, p.no, L)) assert.ok(c.value && c.help && !/undefined|NaN/.test(c.value + c.help), `${id} ${p.no} ${c.label}`);
+  }
+}
+const marked = trouble.packets.filter((p) => packetProblem(p, problemOf(diagnose(trouble.flows[p.flowId! - 1], trouble.names, en, trouble.lastTs)) ?? undefined));
+assert.deepEqual(marked.map((p) => p.no), [2, 4, 6, 7, 35, 45, 54, 55, 59]);
+assert.ok(english.packets.every((p) => packetProblem(p, undefined) === null));
 
 console.log('all checks passed');

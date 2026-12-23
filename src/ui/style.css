@@ -932,30 +932,40 @@ button.bubble:hover,
   white-space: pre;
 }
 
-/* 전체 패킷 표 */
+/* 전체 패킷 표. 위는 Wireshark와 같은 칸의 표, 아래는 고른 줄의 칸마다 붙는 설명이다. */
+.packets-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
 .ptable {
   flex: 1;
-  min-height: 0;
+  min-height: 160px;
   overflow: auto;
   border-radius: 16px;
   background: var(--panel);
   font-size: 15px;
 }
 
+/* 높이는 ui/Table.tsx의 ROW, HEAD와 같아야 한다 */
 .prow {
   position: absolute;
   left: 0;
   display: grid;
-  grid-template-columns: 56px 84px 150px 150px 64px minmax(300px, 1fr);
-  gap: 8px;
+  grid-template-columns: 56px 72px minmax(130px, 1fr) minmax(130px, 1fr) 72px 64px minmax(300px, 3fr);
+  gap: 12px;
   align-items: center;
   width: 100%;
-  min-width: 860px;
+  min-width: 940px;
   height: 34px;
   padding: 0 20px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
+  font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
 }
@@ -970,19 +980,152 @@ button.bubble:hover,
   background: var(--sunken);
 }
 
-.prow.on {
-  background: var(--accent-soft);
+.prow:focus-visible {
+  outline-offset: -3px;
+}
+
+.prow .bad {
+  color: var(--bad);
+}
+
+.prow .warn {
+  color: var(--warn);
+}
+
+.prow[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.prow[aria-pressed='true'] b {
+  color: inherit;
 }
 
 .prow.phead {
   position: sticky;
   top: 0;
   z-index: 1;
+  height: 52px;
   background: var(--panel);
   color: var(--muted);
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.35;
   cursor: default;
+}
+
+.phead small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* 패킷을 넘겨도 표의 높이가 바뀌지 않도록 설명의 높이를 정해 둔다 */
+.row-explain {
+  flex: none;
+  height: min(388px, 44vh);
+  overflow: auto;
+  padding: 14px 20px 16px;
+}
+
+.row-explain.me {
+  --c: var(--accent);
+}
+
+.row-explain.peer {
+  --c: var(--peer);
+}
+
+.row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: start;
+  justify-content: space-between;
+}
+
+.row-head > :first-child {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.row-explain h2 {
+  color: var(--c);
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.row-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row-explain dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.row-explain dl > div {
+  padding: 8px 14px 10px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.row-explain dd {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.row-explain dd b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+@media (max-width: 1100px) {
+  /* 둘을 나란히 줄이면 둘 다 읽기 어렵다. 표만 높이를 정하고 전체를 스크롤한다. */
+  .packets-view {
+    overflow: auto;
+  }
+  .ptable {
+    flex: none;
+    height: 240px;
+  }
+  .row-explain {
+    height: auto;
+    overflow: visible;
+  }
+  .row-explain dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .row-explain dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .prow {
+    transition:
+      background-color 0.16s,
+      color 0.16s;
+  }
+
+  .row-head > :first-child,
+  .row-explain dl {
+    animation: appear 0.28s ease-out;
+  }
+
+  /* 시간은 ui/motion.ts의 LEAVE와 같아야 한다 */
+  .row-explain .leaving {
+    animation: vanish 0.15s ease-in forwards;
+  }
 }
 
 /* 바이트를 옆에 둘 자리가 없으면 항목 아래로 내린다. 글자까지 둘 자리가 없으면 글자를 뺀다. */
@@ -1050,9 +1193,16 @@ button.bubble:hover,
   .flow-view {
     overflow: visible;
   }
+  .packets-view {
+    gap: 12px;
+    overflow: visible;
+  }
   .ptable {
     flex: none;
-    height: 70vh;
+    height: 45vh;
+  }
+  .row-explain {
+    padding: 14px 12px;
   }
   .center-head,
   .signals,
