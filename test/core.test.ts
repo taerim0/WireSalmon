@@ -597,4 +597,48 @@ const quic = looked.flows[1];
 assert.equal(quic.app, 'QUIC');
 assert.deepEqual(timing(quic).phases.map((p) => [p.kind, p.ms]), [['dns', quic.lookup!.ms]]);
 
+// 샘플에 없는 헤더 모양은 프레임을 직접 만들어 확인한다. 주소는 문서용 대역이다.
+const be16 = (n: number) => [n >> 8, n & 255];
+const ethFrame = (type: number, body: number[]) => new Uint8Array([2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, ...be16(type), ...body]);
+const loadFrames = (frames: Uint8Array[]) => {
+  const s = new Session(en);
+  frames.forEach((data, i) => s.add({ ts: i, linkType: 1, data, origLen: data.length }));
+  return s;
+};
+
+// TCP 옵션(타임스탬프)은 데이터가 아니다
+const request = bytesOf('GET /options HTTP/1.1\r\nHost: example.com\r\n\r\n');
+const timestamps = [1, 1, 8, 10, 0, 0, 0, 1, 0, 0, 0, 2];
+const withOptions = loadFrames([
+  ethFrame(0x0800, [
+    0x45, 0, ...be16(20 + 32 + request.length), 0, 1, 0x40, 0, 64, 6, 0, 0, 192, 0, 2, 1, 198, 51, 100, 1,
+    ...be16(50000), ...be16(80), 0, 0, 0, 1, 0, 0, 0, 1, 0x80, 0x18, ...be16(1000), 0, 0, 0, 0, ...timestamps,
+    ...request,
+  ]),
+]).packets[0];
+assert.equal(withOptions.tcp!.payloadLen, request.length);
+assert.match(withOptions.summary, /^GET \/options/);
+
+// IPv6: 확장 헤더를 건너뛰고 ICMPv6 핑을 읽는다
+const host6 = (n: number) => [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n];
+const ip6Frame = (from: number, to: number, next: number, body: number[]) => ethFrame(0x86dd, [0x60, 0, 0, 0, ...be16(body.length), next, 64, ...host6(from), ...host6(to), ...body]);
+// 길이가 8바이트보다 긴 hop-by-hop 헤더 (내용은 채움 옵션)
+const hopByHop = [58, 1, 1, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const echo = (type: number) => [type, 0, 0, 0, 0, 7, 0, 1];
+const ping6 = loadFrames([ip6Frame(1, 2, 0, [...hopByHop, ...echo(128)]), ip6Frame(2, 1, 0, [...hopByHop, ...echo(129)])]);
+assert.deepEqual(
+  ping6.packets.map((p) => [p.src, p.dst, p.proto, p.info?.icmp?.type, p.info?.icmp?.echo, p.fromA]),
+  [
+    ['2001:db8::1', '2001:db8::2', 'ICMPv6', 128, 'request', true],
+    ['2001:db8::2', '2001:db8::1', 'ICMPv6', 129, 'reply', false],
+  ],
+);
+assert.deepEqual(ping6.flows.map((f) => [f.app, f.packets.length]), [['PING', 2]]);
+
+// IPv6 조각: 첫 조각만 안쪽을 읽고, 뒷조각의 데이터는 ICMPv6 헤더로 읽지 않는다
+const fragment = (offsetAndMore: number) => [58, 0, ...be16(offsetAndMore), 0, 0, 0, 9];
+const pieces = loadFrames([ip6Frame(1, 2, 44, [...fragment(1), ...echo(128)]), ip6Frame(1, 2, 44, [...fragment(185 << 3), ...echo(128)])]).packets;
+assert.deepEqual(pieces.map((p) => [p.proto, p.info?.icmp?.type]), [['ICMPv6', 128], ['IPv6', undefined]]);
+assert.equal(pieces[1].summary, en.ip.laterFragment);
+
 console.log('all checks passed');
