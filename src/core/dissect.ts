@@ -1,7 +1,7 @@
 import type { Messages } from '../i18n/index.ts';
 import { hex, ipv4, ipv6, mac, printable, u16, u32, utf8 } from './bytes.ts';
 import type { RawPacket } from './reader.ts';
-import { headerLines, REQUEST_LINE, STATUS_LINE } from './httpline.ts';
+import { headerHelp, headerLines, REQUEST_LINE, requestFields, STATUS_LINE, statusField } from './httpline.ts';
 import type { Field, Packet, PacketInfo } from './types.ts';
 
 const f = (label: string, value: string | number, help?: string, at?: [number, number]): Field => ({ label, value: String(value), help, at });
@@ -58,15 +58,6 @@ function addressKind(address: string): keyof Messages['ip']['addressHelp'] {
   if (a === 169 && b === 254) return 'selfMade';
   if (a === 100 && b >= 64 && b < 128) return 'carrier';
   return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b < 32) ? 'private' : 'public';
-}
-
-/** 주소창에 입력하기보다 페이지가 불러오는 파일의 경로 */
-const PAGE_FILE = /\.(png|jpe?g|gif|svg|webp|ico|css|m?js|woff2?|ttf)(\?|$)/i;
-
-/** 설명에 보여 줄 전체 주소. 만들 수 없거나 너무 길면 undefined */
-function requestUrl(host: string | undefined, path: string): string | undefined {
-  const url = /^http:\/\//i.test(path) ? path : host && path.startsWith('/') ? `http://${host}${path}` : undefined;
-  return url && url.length <= 80 ? url : undefined;
 }
 
 /** 잘 알려진 포트의 프로토콜 이름. 하는 일 설명은 언어별 사전(ports)에 있다. */
@@ -746,20 +737,18 @@ export function createDissector(L: Messages) {
       const what = m.methods[method] ?? method;
       p.host = headers.find(([k]) => k.toLowerCase() === 'host')?.[1];
       p.info = { http: { method, path } };
-      const url = requestUrl(p.host, path);
       p.summary = m.request(method, path.length > 60 ? `${path.slice(0, 60)}…` : path, what, path === '/');
-      fields.push(f(m.method, `${method} — ${what}`, method === 'GET' ? (PAGE_FILE.test(path) ? m.getFileHelp : m.getHelp(url)) : (m.methodHelp[method] ?? m.otherMethodHelp), [o, o + method.length]));
-      fields.push(f(m.path, path, path === '/' ? m.rootHelp : m.pathHelp(url), [o + method.length + 1, o + method.length + 1 + path.length]));
+      const [asked, where] = requestFields(m, method, path, p.host);
+      const pathAt = o + method.length + 1;
+      fields.push({ ...asked, at: [o, o + method.length] }, { ...where, at: [pathAt, pathAt + path.length] });
     } else if (res) {
       const [, status, reason] = res;
-      const meaning = m.status[status] ?? m.statusClass(status[0]);
+      const field = statusField(m, status, reason);
       p.info = { http: { status: Number(status), reason } };
-      p.summary = `${status} ${reason} — ${meaning}`;
-      fields.push(f(m.statusLabel, `${status} ${reason} — ${meaning}`, m.statusHelp[status[0]], [o + 9, lines[0][1]]));
+      p.summary = field.value;
+      fields.push({ ...field, at: [o + 9, lines[0][1]] });
     }
-    // 헤더 이름은 캡처에서 온 값이라 __proto__일 수도 있다. 사전에 직접 적어 둔 이름만 찾는다.
-    const headerHelp = (name: string) => (Object.hasOwn(m.headerHelp, name) ? m.headerHelp[name] : m.otherHeaderHelp);
-    for (const [i, [k, v]] of headers.entries()) fields.push(f(k, v.length > 200 ? `${v.slice(0, 200)}…` : v, headerHelp(k.toLowerCase()), headerSpans[i]));
+    for (const [i, [k, v]] of headers.entries()) fields.push(f(k, v.length > 200 ? `${v.slice(0, 200)}…` : v, headerHelp(m, k), headerSpans[i]));
     if (headEnd >= 0) {
       const body = text.slice(headEnd).replace(/^\s+/, '');
       if (body) fields.push(f(m.body, body.length > 300 ? `${body.slice(0, 300)}…` : body, m.bodyHelp, blank < 0 ? undefined : [Math.min(lines[blank][1] + (d[lines[blank][1]] === 13 ? 2 : 1), end), end]));

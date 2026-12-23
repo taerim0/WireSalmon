@@ -195,6 +195,12 @@ assert.equal(text(shuffled.data), text(whole));
 assert.deepEqual([shuffled.stopped, shuffled.pieces.map((p) => p.no)], [undefined, [1, 2, 3]]);
 const joined = parseHttp(shuffled, 'response')[0];
 assert.deepEqual([joined.state, text(joined.body), joined.headerPackets, joined.bodyPackets], ['complete', '0123456789', [1, 2, 3], [3]]);
+// 줄마다 그 줄을 실어 온 패킷을 안다
+assert.deepEqual(joined.head, [
+  { text: 'HTTP/1.1 200 OK', packets: [1] },
+  { text: 'Content-Length: 10', packets: [1, 2, 3] },
+  { text: '', packets: [3] },
+]);
 
 // 중간 조각이 없으면 그 앞까지만 잇고 불완전하다고 알린다
 const holed = reassemble([piece(0, 42, 1), piece(46, 49, 3)], 1);

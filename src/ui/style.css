@@ -1156,125 +1156,252 @@ button.bubble:hover,
   animation: appear 0.28s 0.1s ease-out both;
 }
 
-/* HTTP 메시지로 읽기 */
+/* HTTP 메시지. 왼쪽은 적힌 그대로의 줄, 오른쪽은 고른 줄의 설명이다. */
 .messages {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
-.exchange {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--line);
-}
-
-.msg {
+:is(.msg, .msg-explain).request {
   --c: var(--accent);
-  min-width: 0;
-  padding: 16px 20px;
-  border-radius: 16px;
-  background: var(--panel);
 }
 
-.msg.response {
+:is(.msg, .msg-explain).response {
   --c: var(--peer);
 }
 
-.msg header {
+.msg-pick {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.msg-kind {
-  color: var(--c);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.msg-start {
-  font-family: 'Cascadia Mono', Consolas, 'D2Coding', monospace;
-  font-size: 14px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.msg-part {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  max-height: 172px;
+  margin-bottom: 16px;
+  overflow: auto;
 }
 
-.msg-part h4 {
-  margin: 0;
-  font-size: 14px;
+.msg-pick button {
+  min-height: 48px;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  text-align: left;
+  max-width: min(360px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.msg-part h4 .muted {
+.msg-pick button:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.msg-pick button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 스크롤되는 칸의 가장자리에서 테두리가 잘리지 않게 안쪽에 그린다 */
+.messages button:focus-visible {
+  outline-offset: -3px;
+}
+
+.msg-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.msg-source {
+  display: grid;
+  gap: 16px;
+}
+
+.msg {
+  padding: 16px 24px 24px;
+}
+
+.msg h2 {
+  color: var(--c);
+  font-size: 18px;
+}
+
+.msg h2 .muted {
   font-weight: 400;
 }
 
-.msg-packets {
+.msg-group {
+  margin-top: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.msg-group > p {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 0 8px;
+  align-items: center;
+  padding: 2px 10px;
+  background: color-mix(in srgb, var(--c) 12%, var(--bg));
 }
 
-.msg-headers {
-  margin-top: 4px;
+.msg-group .text-btn {
+  color: var(--c);
 }
 
-.msg-headers > div {
+.msg-line {
   display: grid;
-  grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
-  gap: 10px;
-  padding: 2px 0;
-  border-top: 1px dashed var(--line);
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 14px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  /* 좁은 화면에서는 아래에 붙은 설명에 가리지 않게 한다 */
+  scroll-margin-bottom: var(--sheet, 0px);
 }
 
-.msg-headers dt {
+.msg-line > :first-child {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
   font-size: 14px;
+  text-align: left;
+  cursor: pointer;
 }
 
-.msg-headers dd {
-  overflow-wrap: anywhere;
-}
-
-.status.warn {
-  color: var(--warn);
-}
-
-.msg-note {
-  display: inline-block;
-  margin-top: 6px;
-}
-
-.msg-body {
+.msg-line pre {
   max-height: 320px;
+  margin: 0;
   overflow: auto;
-  margin: 6px 0 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.msg-line:hover {
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+
+.msg-line[data-on='true'] {
+  background: var(--c);
+  color: var(--on-accent);
+}
+
+.msg-line[data-on='true'] > :first-child {
+  color: inherit;
+}
+
+/* 본문은 길 수 있어서 통째로 진하게 칠하지 않는다 */
+div.msg-line[data-on='true'] {
+  background: color-mix(in srgb, var(--c) 22%, var(--bg));
+  box-shadow: inset 4px 0 var(--c);
+  color: inherit;
+}
+
+.msg-explain {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+  padding: 20px 24px 24px;
+}
+
+.msg-explain h2 {
+  margin: 2px 0 6px;
+  color: var(--c);
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.msg-explain dl {
+  margin-top: 14px;
+}
+
+.msg-explain dl > div {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.msg-explain dd .mono {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.msg-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.msg-warn {
+  margin-top: 8px;
+  color: var(--warn);
 }
 
 .msg-missing {
   padding: 10px 14px;
   border: 1px dashed var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
+}
+
+/* 설명을 화면 아래에 붙여서, 위에서 줄을 고르며 함께 읽는다 */
+@media (max-width: 1100px) {
+  .msg-cols {
+    --sheet: 48vh;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .msg-explain {
+    top: auto;
+    bottom: 0;
+    max-height: 44vh;
+    padding: 14px 20px 16px;
+    border: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 700px) {
+  /* 휴대폰에서는 페이지 전체가 스크롤된다. 여기서 끊기면 설명이 화면 아래에 붙지 못한다. */
+  .messages {
+    overflow: visible;
+  }
+  .msg {
+    padding: 14px;
+  }
+  .msg-line {
+    gap: 8px;
+    padding: 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .msg-line,
+  .msg-pick button {
+    transition:
+      background-color 0.16s,
+      color 0.16s;
+  }
+
+  .msg-explain > :first-child {
+    animation: appear 0.28s ease-out;
+  }
+
+  /* 시간은 ui/motion.ts의 LEAVE와 같아야 한다 */
+  .msg-explain > .leaving {
+    animation: vanish 0.15s ease-in forwards;
+  }
 }
 
 /* 공유 */
