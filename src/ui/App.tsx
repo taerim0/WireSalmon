@@ -14,7 +14,8 @@ import { turnPage } from './motion.ts';
 import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
 import { PacketTable } from './Table.tsx';
-import { FlowList, PAGE, ShareView, StepView, Verdict, WholeFlow } from './views.tsx';
+import { ShareView } from './Share.tsx';
+import { FlowList, PAGE, StepView, Verdict, WholeFlow } from './views.tsx';
 
 interface CaptureInterface {
   id: string;
@@ -504,7 +505,7 @@ export function App() {
               ) : view === 'messages' ? (
                 <HttpMessages key={flow.id} flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
               ) : view === 'share' ? (
-                <ShareView flow={flow} raws={session.rawsOf(flow)} names={session.names} limit={limit} />
+                <ShareView key={flow.id} flow={flow} raws={session.rawsOf(flow)} names={session.names} limit={limit} />
               ) : (
                 <div className="flow-view" key={`${flow.id}-${view}`}>
                   {view === 'one' ? (

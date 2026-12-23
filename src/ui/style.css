@@ -1558,48 +1558,122 @@ div.msg-line[data-on='true'] {
 .share-view {
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-content: start;
+  align-items: start;
   overflow: auto;
 }
 
-.share-view > * {
-  max-width: 760px;
-}
-
-.share-image {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.share-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 18px 24px;
+.share-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px 24px 24px;
   border-radius: 16px;
   background: var(--panel);
 }
 
-.share-panel small {
-  display: block;
-  margin-left: 22px;
-  color: var(--muted);
-  font-size: 14px;
+.share-card h2 {
+  font-size: 20px;
 }
 
-.share-link {
+.share-option {
   display: flex;
-  gap: 6px;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.share-option:hover {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.share-option:has(:checked) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.share-option:has(:focus-visible) {
+  outline: 3px solid var(--peer);
+  outline-offset: 2px;
+}
+
+.share-option input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  outline: none;
+  accent-color: var(--accent);
+}
+
+.share-option b {
+  display: block;
+}
+
+.share-link,
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .share-link input {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
-  padding: 5px 8px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.share-preview {
+  position: relative;
+  max-height: 330px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.share-preview canvas {
+  display: block;
+}
+
+/* 그림이 아래로 더 이어진다는 표시 */
+.share-preview[data-cut='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 64px;
+  background: linear-gradient(transparent, var(--panel));
+}
+
+@media (max-width: 1100px) {
+  .share-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .share-view {
+    gap: 12px;
+    overflow: visible;
+  }
+  .share-card {
+    padding: 16px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .share-option {
+    transition:
+      background-color 0.16s,
+      box-shadow 0.16s;
+  }
 }
 
 /* 첫 화면. 글자가 크고 여백이 넓으며, 작은 글자도 읽히도록 색 대비를 높인다. */
