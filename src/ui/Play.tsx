@@ -10,7 +10,7 @@ const CROSSING = 900;
 const SPEEDS = [0.4, 1, 3];
 /** 동시에 날아가는 패킷이 겹치지 않게 나누는 줄. 높이는 style.css의 .play-air와 맞춘다. */
 const LANES = 6;
-const LANE = 34;
+const LANE = 30;
 
 /** 재생 위치와 시각을 오갈 때 생기는 소수점 오차 (ms) */
 const SLIP = 1e-6;

@@ -91,7 +91,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif;
+  font: 15px/1.5 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -122,7 +122,7 @@ dd {
 
 .muted {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .empty {
@@ -144,8 +144,8 @@ dd {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  min-height: 60px;
-  padding: 8px 20px;
+  min-height: 48px;
+  padding: 5px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
@@ -156,20 +156,20 @@ dd {
 }
 
 .home {
-  min-height: 44px;
+  min-height: 36px;
   margin-right: 12px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .topbar .btn,
 .topbar select {
-  min-height: 44px;
+  min-height: 36px;
 }
 
 /* 지금 보는 캡처의 이름과 볼 것 */
@@ -186,7 +186,7 @@ dd {
 /* 샘플, 파일, 실시간 캡처를 여는 메뉴 */
 .open-menu {
   position: fixed;
-  inset: 64px 20px auto auto;
+  inset: 52px 16px auto auto;
   width: min(320px, calc(100vw - 24px));
   padding: 16px;
   border: 1px solid var(--line);
@@ -228,12 +228,12 @@ dd {
 .theme {
   display: grid;
   place-items: center;
-  min-width: 44px;
+  min-width: 36px;
   padding: 5px 8px;
 }
 
 .language {
-  min-width: 44px;
+  min-width: 36px;
   padding: 5px 8px;
 }
 
@@ -247,7 +247,7 @@ input[type='search'] {
 }
 
 .btn {
-  min-height: 40px;
+  min-height: 34px;
   cursor: pointer;
 }
 
@@ -273,12 +273,12 @@ input[type='search'] {
 }
 
 .text-btn {
-  min-height: 32px;
+  min-height: 26px;
   padding: 0 4px;
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 14px;
+  font-size: 13px;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -303,9 +303,9 @@ input[type='search'] {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 16px;
-  padding: 16px 20px;
+  grid-template-columns: 304px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 16px;
 }
 
 .panes :is(button, input):focus-visible {
@@ -316,7 +316,7 @@ input[type='search'] {
 .center {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
   min-height: 0;
 }
@@ -326,16 +326,16 @@ input[type='search'] {
   align-self: start;
   max-height: 100%;
   overflow: auto;
-  padding: 10px;
+  padding: 8px;
 }
 
 .filters {
-  padding: 4px 4px 12px;
+  padding: 2px 2px 8px;
 }
 
 .filters input {
   width: 100%;
-  min-height: 44px;
+  min-height: 36px;
 }
 
 .chips {
@@ -346,12 +346,12 @@ input[type='search'] {
 }
 
 .chip {
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 26px;
+  padding: 0 10px;
   border: 0;
   border-radius: 999px;
   background: var(--bg);
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -378,11 +378,12 @@ input[type='search'] {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
+  min-height: 40px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 10px;
   background: none;
+  font-size: 14px;
   line-height: 1.4;
   text-align: left;
   cursor: pointer;
@@ -430,21 +431,35 @@ input[type='search'] {
 .center-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 24px;
-  align-items: start;
+  gap: 4px 20px;
+  align-items: center;
   justify-content: space-between;
   max-height: 60vh;
   overflow: auto;
-  padding: 16px 24px;
+  padding: 10px 16px;
 }
 
+/* 제목과 보기 전환을 한 줄에 두고, 결론은 그 아래에서 카드 전체 폭을 쓴다 */
 .center-head > :first-child {
-  flex: 1 1 320px;
-  min-width: 0;
+  display: contents;
 }
 
 .center-head h1 {
-  font-size: 24px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.center-head .views {
+  order: 1;
+}
+
+.center-head h1 ~ * {
+  flex: 1 0 100%;
+  order: 2;
+}
+
+.center-head h1 {
+  font-size: 20px;
   line-height: 1.3;
 }
 
@@ -456,8 +471,8 @@ input[type='search'] {
 }
 
 .views button {
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: 34px;
+  padding: 0 12px;
   border: 0;
   border-radius: 10px;
   background: none;
@@ -478,13 +493,13 @@ input[type='search'] {
 .switch {
   display: flex;
   gap: 4px;
-  padding: 4px;
-  border-radius: 14px;
+  padding: 3px;
+  border-radius: 12px;
   background: var(--bg);
 }
 
 .switch button {
-  padding: 0 20px;
+  padding: 0 14px;
   font-weight: 600;
 }
 
@@ -516,8 +531,8 @@ input[type='search'] {
 }
 
 .verdict-more h2 {
-  margin: 16px 0 4px;
-  font-size: 16px;
+  margin: 12px 0 4px;
+  font-size: 15px;
 }
 
 .verdict-more ul {
@@ -525,14 +540,14 @@ input[type='search'] {
 }
 
 .verdict-more li {
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .flow-view {
   flex: 1;
   min-height: 0;
   display: grid;
-  gap: 16px;
+  gap: 12px;
   align-content: start;
   overflow: auto;
   /* 펼치고 접을 때의 스크롤 위치는 WholeFlow가 직접 맞춘다 */
@@ -545,7 +560,7 @@ input[type='search'] {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 24px 14px;
+  padding: 10px 16px;
 }
 
 .ends .me {
@@ -568,7 +583,7 @@ input[type='search'] {
 .talk {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -576,10 +591,10 @@ input[type='search'] {
   display: flex;
   flex-direction: column;
   max-width: min(600px, 88%);
-  min-height: 44px;
-  padding: 10px 16px;
+  min-height: 36px;
+  padding: 6px 14px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 14px;
   text-align: left;
 }
 
@@ -602,7 +617,7 @@ button.bubble {
 .bubble b {
   margin-right: 10px;
   color: var(--accent);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .bubble.peer b {
@@ -621,7 +636,7 @@ button.bubble:hover,
 .quiet {
   padding: 4px 0;
   color: var(--warn);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   text-align: center;
 }
@@ -632,13 +647,13 @@ button.bubble:hover,
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 14px 24px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
 }
 
 .signals button {
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: 32px;
+  padding: 0 12px;
   border: 0;
   border-radius: 10px;
   background: var(--bg);
@@ -657,8 +672,8 @@ button.bubble:hover,
 .stage {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
-  gap: 12px 20px;
-  padding: 20px 24px;
+  gap: 8px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--line);
 }
 
@@ -667,7 +682,7 @@ button.bubble:hover,
 }
 
 .stage h2 {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.4;
 }
 
@@ -678,7 +693,7 @@ button.bubble:hover,
 
 /* 하나씩 보기 */
 .step-talk {
-  padding: 0 24px 18px;
+  padding: 0 16px 12px;
 }
 
 .bubble.near {
@@ -694,7 +709,7 @@ button.bubble:hover,
 }
 
 .bubble.now > :first-child {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -705,12 +720,12 @@ button.bubble:hover,
   gap: 8px 16px;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 24px;
+  padding: 8px 16px;
   border-top: 1px solid var(--line);
 }
 
 .step-nav .btn {
-  min-height: 44px;
+  min-height: 36px;
 }
 
 .step-place {
@@ -721,7 +736,7 @@ button.bubble:hover,
 .step-place input {
   display: block;
   width: 100%;
-  min-height: 32px;
+  min-height: 26px;
   accent-color: var(--accent);
 }
 
@@ -734,8 +749,8 @@ button.bubble:hover,
 .dots button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
   background: none;
@@ -764,14 +779,14 @@ button.bubble:hover,
 .packet {
   --inset: var(--bg);
   container-type: inline-size;
-  padding: 20px 24px 24px;
+  padding: 12px 16px 16px;
 }
 
 .packet.inline {
   --inset: var(--panel);
   width: 100%;
   margin-bottom: 8px;
-  padding: 16px 18px 18px;
+  padding: 12px 14px 14px;
   background: var(--bg);
 }
 
@@ -795,12 +810,12 @@ button.bubble:hover,
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .layer-tabs button {
-  min-height: 44px;
-  padding: 0 18px;
+  min-height: 34px;
+  padding: 0 14px;
   border: 0;
   border-radius: 10px;
   background: var(--inset);
@@ -820,19 +835,19 @@ button.bubble:hover,
 .packet-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px 28px;
+  gap: 12px 20px;
   align-items: start;
   margin-top: 12px;
 }
 
 .field {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 160px minmax(0, 1fr);
   gap: 4px 16px;
   align-items: baseline;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 34px;
+  padding: 6px 12px;
   border: 0;
   border-top: 1px solid var(--line);
   background: none;
@@ -882,7 +897,7 @@ button.bubble:hover,
 
 /* 고른 항목 안의 설명과 같은 폭, 같은 간격 */
 .hold.help {
-  padding: 4px 14px 0;
+  padding: 4px 12px 0;
   white-space: pre-wrap;
 }
 
@@ -891,8 +906,8 @@ button.bubble:hover,
   max-height: 460px;
   overflow: auto;
   margin-top: 8px;
-  font-size: 13.5px;
-  line-height: 1.95;
+  font-size: 13px;
+  line-height: 1.8;
 }
 
 .byte-map [data-row] {
@@ -937,7 +952,7 @@ button.bubble:hover,
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-height: 0;
 }
 
@@ -947,7 +962,7 @@ button.bubble:hover,
   overflow: auto;
   border-radius: 16px;
   background: var(--panel);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 /* 높이는 ui/Table.tsx의 ROW, HEAD와 같아야 한다 */
@@ -960,8 +975,8 @@ button.bubble:hover,
   align-items: center;
   width: 100%;
   min-width: 940px;
-  height: 34px;
-  padding: 0 20px;
+  height: 28px;
+  padding: 0 16px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -1005,27 +1020,27 @@ button.bubble:hover,
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 52px;
+  height: 42px;
   background: var(--panel);
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.3;
   cursor: default;
 }
 
 .phead small {
   display: block;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
 }
 
 /* 패킷을 넘겨도 표의 높이가 바뀌지 않도록 설명의 높이를 정해 둔다 */
 .row-explain {
   flex: none;
-  height: min(388px, 44vh);
+  height: min(330px, 44vh);
   overflow: auto;
-  padding: 14px 20px 16px;
+  padding: 10px 16px 12px;
 }
 
 .row-explain.me {
@@ -1051,7 +1066,7 @@ button.bubble:hover,
 
 .row-explain h2 {
   color: var(--c);
-  font-size: 20px;
+  font-size: 17px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1066,23 +1081,23 @@ button.bubble:hover,
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .row-explain dl > div {
-  padding: 8px 14px 10px;
+  padding: 6px 12px 8px;
   border-radius: 12px;
   background: var(--bg);
 }
 
 .row-explain dd {
-  font-size: 15px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 
 .row-explain dd b {
   display: block;
-  font-size: 17px;
+  font-size: 15px;
   line-height: 1.4;
 }
 
@@ -1326,13 +1341,13 @@ button.bubble:hover,
   flex-wrap: wrap;
   gap: 8px;
   max-height: 172px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   overflow: auto;
 }
 
 .msg-pick button {
-  min-height: 48px;
-  padding: 6px 18px;
+  min-height: 38px;
+  padding: 4px 14px;
   border: 0;
   border-radius: 12px;
   background: var(--panel);
@@ -1361,22 +1376,22 @@ button.bubble:hover,
 .msg-cols {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
-  gap: 16px;
+  gap: 12px;
   align-items: start;
 }
 
 .msg-source {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .msg {
-  padding: 16px 24px 24px;
+  padding: 12px 16px 16px;
 }
 
 .msg h2 {
   color: var(--c);
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .msg h2 .muted {
@@ -1384,7 +1399,7 @@ button.bubble:hover,
 }
 
 .msg-group {
-  margin-top: 12px;
+  margin-top: 8px;
   border-radius: 12px;
   background: var(--bg);
   overflow: hidden;
@@ -1409,8 +1424,8 @@ button.bubble:hover,
   gap: 14px;
   align-items: baseline;
   width: 100%;
-  min-height: 36px;
-  padding: 6px 14px;
+  min-height: 28px;
+  padding: 4px 12px;
   border: 0;
   background: none;
   text-align: left;
@@ -1424,7 +1439,7 @@ button.bubble:hover,
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -1461,15 +1476,15 @@ div.msg-line[data-on='true'] {
 .msg-explain {
   position: sticky;
   top: 0;
-  max-height: calc(100vh - 220px);
+  max-height: calc(100vh - 170px);
   overflow: auto;
-  padding: 20px 24px 24px;
+  padding: 14px 16px 16px;
 }
 
 .msg-explain h2 {
   margin: 2px 0 6px;
   color: var(--c);
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1.3;
 }
 
@@ -1478,14 +1493,14 @@ div.msg-line[data-on='true'] {
 }
 
 .msg-explain dl > div {
-  padding: 12px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 
 .msg-explain dd .mono {
   display: block;
   margin-bottom: 2px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -1560,13 +1575,13 @@ div.msg-line[data-on='true'] {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow: auto;
 }
 
 .play-card {
   flex: none;
-  padding: 18px 24px;
+  padding: 12px 16px;
 }
 
 .play-title {
@@ -1577,7 +1592,7 @@ div.msg-line[data-on='true'] {
 }
 
 .play-title h2 {
-  font-size: 20px;
+  font-size: 17px;
 }
 
 .play-title .muted,
@@ -1588,12 +1603,12 @@ div.msg-line[data-on='true'] {
 .play-stage {
   display: grid;
   grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) minmax(150px, 220px);
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .play-side {
   min-width: 0;
-  padding: 16px;
+  padding: 10px 14px;
   border-radius: 14px;
   background: var(--bg);
   box-shadow: inset 0 0 0 2px var(--c);
@@ -1614,7 +1629,7 @@ div.msg-line[data-on='true'] {
 }
 
 .play-side h3 {
-  font-size: 17px;
+  font-size: 15px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1624,7 +1639,7 @@ div.msg-line[data-on='true'] {
 }
 
 .play-side dt {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .play-side dd {
@@ -1635,21 +1650,21 @@ div.msg-line[data-on='true'] {
   white-space: nowrap;
 }
 
-/* 줄 높이 34px, 6줄. ui/Play.tsx의 LANE, LANES와 같아야 한다. */
+/* 줄 높이 30px, 6줄. ui/Play.tsx의 LANE, LANES와 같아야 한다. */
 .play-air {
   position: relative;
-  height: 204px;
+  height: 180px;
   margin: 0 6px;
-  background: repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px);
+  background: repeating-linear-gradient(transparent 0 29px, var(--line) 29px 30px);
 }
 
 .play-packet {
   position: absolute;
-  padding: 3px 12px;
+  padding: 2px 10px;
   border-radius: 999px;
   background: var(--c);
   color: var(--on-accent);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -1678,8 +1693,8 @@ div.msg-line[data-on='true'] {
 
 /* 설명 길이가 달라도 아래 버튼이 움직이지 않게 자리를 정해 둔다 */
 .play-now {
-  height: 54px;
-  margin-top: 14px;
+  height: 46px;
+  margin-top: 8px;
 }
 
 .play-now p,
@@ -1691,13 +1706,13 @@ div.msg-line[data-on='true'] {
 }
 
 .play-now b {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .play-card input {
   display: block;
   width: 100%;
-  height: 32px;
+  height: 24px;
   margin: 4px 0 0;
   accent-color: var(--accent);
   cursor: pointer;
@@ -1705,14 +1720,14 @@ div.msg-line[data-on='true'] {
 
 .play-marks {
   position: relative;
-  height: 14px;
+  height: 10px;
   margin: 0 8px;
 }
 
 .play-marks i {
   position: absolute;
   width: 3px;
-  height: 14px;
+  height: 10px;
   border-radius: 2px;
   background: var(--c);
   transform: translateX(-50%);
@@ -1726,7 +1741,7 @@ div.msg-line[data-on='true'] {
 }
 
 .play-controls {
-  margin: 12px 0;
+  margin: 8px 0;
 }
 
 .play-controls .primary {
@@ -1738,8 +1753,8 @@ div.msg-line[data-on='true'] {
 }
 
 .play-speeds button {
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 34px;
+  padding: 0 12px;
   border: 0;
   border-radius: 10px;
   background: var(--bg);
@@ -1759,7 +1774,7 @@ div.msg-line[data-on='true'] {
   position: relative;
   flex: 1 0 150px;
   height: 0;
-  padding: 8px;
+  padding: 6px;
   overflow: auto;
 }
 
@@ -1769,8 +1784,8 @@ div.msg-line[data-on='true'] {
   gap: 12px;
   align-items: center;
   width: 100%;
-  min-height: 38px;
-  padding: 4px 14px;
+  min-height: 28px;
+  padding: 2px 10px;
   border: 0;
   border-radius: 10px;
   background: none;
@@ -1859,7 +1874,7 @@ div.msg-line[data-on='true'] {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
   align-content: start;
   align-items: start;
   overflow: auto;
@@ -1867,20 +1882,20 @@ div.msg-line[data-on='true'] {
 
 .share-card {
   display: grid;
-  gap: 12px;
-  padding: 20px 24px 24px;
+  gap: 10px;
+  padding: 14px 16px 16px;
   border-radius: 16px;
   background: var(--panel);
 }
 
 .share-card h2 {
-  font-size: 20px;
+  font-size: 17px;
 }
 
 .share-option {
   display: flex;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 10px 12px;
   border-radius: 12px;
   background: var(--bg);
   cursor: pointer;
@@ -1902,8 +1917,8 @@ div.msg-line[data-on='true'] {
 
 .share-option input {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   margin: 2px 0 0;
   outline: none;
   accent-color: var(--accent);
@@ -1923,7 +1938,7 @@ div.msg-line[data-on='true'] {
 .share-link input {
   flex: 1 1 200px;
   min-width: 0;
-  min-height: 40px;
+  min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1975,6 +1990,16 @@ div.msg-line[data-on='true'] {
   }
 }
 
+/* 손가락으로 누르는 기기에서는 누르는 곳을 크게 둔다 */
+@media (pointer: coarse) {
+  .app :is(.btn, select, .home, .theme, .bubble, .field, .signals button, .views button, .layer-tabs button, .msg-pick button, .play-speeds button, .filters input) {
+    min-height: 44px;
+  }
+  .app :is(.chip, .text-btn, .msg-line, .play-list button) {
+    min-height: 36px;
+  }
+}
+
 /* 첫 화면. 글자가 크고 여백이 넓으며, 작은 글자도 읽히도록 색 대비를 높인다. */
 .app.at-home {
   height: auto;
@@ -1982,7 +2007,7 @@ div.msg-line[data-on='true'] {
 }
 
 .landing {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.55;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -2016,20 +2041,20 @@ div.msg-line[data-on='true'] {
 }
 
 .hero {
-  padding: 56px 0 130px;
+  padding: 36px 0 116px;
   background: var(--band);
   color: var(--band-text);
 }
 
 .hero h1 {
-  font-size: 52px;
+  font-size: 42px;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
 
 .hero-intro {
-  margin: 10px 0 24px;
-  font-size: 20px;
+  margin: 8px 0 18px;
+  font-size: 18px;
 }
 
 .hero-actions,

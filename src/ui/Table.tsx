@@ -7,8 +7,8 @@ import { useMessages } from './locale.ts';
 import { useLeaving } from './motion.ts';
 
 /** style.css의 .prow, .phead 높이와 같아야 한다 */
-const ROW = 34;
-const HEAD = 52;
+const ROW = 28;
+const HEAD = 42;
 
 /** Wireshark식 전체 패킷 목록과, 고른 줄의 칸마다 붙는 설명 */
 export function PacketTable(props: {
