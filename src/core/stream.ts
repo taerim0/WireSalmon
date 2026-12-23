@@ -71,6 +71,8 @@ export interface HttpMessage {
   path?: string;
   status?: number;
   headers: [string, string][];
+  /** 첫 줄부터 헤더가 끝나는 빈 줄까지, 적힌 그대로의 줄과 그 줄을 실어 온 패킷 */
+  head: { text: string; packets: number[] }[];
   body: Uint8Array;
   /** Content-Length 헤더가 알린 본문 길이 */
   declared?: number;
@@ -166,6 +168,13 @@ export function parseHttp(stream: Stream, kind: 'request' | 'response', methods:
     const bodiless = code !== undefined && (interim || code === 204 || code === 304 || methods[answering] === 'HEAD');
     if (code !== undefined && !interim) answering++;
 
+    const head: HttpMessage['head'] = [];
+    for (let at = off; at < bodyStart; ) {
+      const next = indexOf(data, CRLF, at) + 2;
+      head.push({ text: utf8(data.subarray(at, next - 2)), packets: packetsIn(at, next) });
+      at = next;
+    }
+
     let body: Uint8Array;
     let end: number;
     let state: HttpMessage['state'] = 'complete';
@@ -198,6 +207,7 @@ export function parseHttp(stream: Stream, kind: 'request' | 'response', methods:
       path: request?.[2],
       status: code,
       headers,
+      head,
       body,
       declared,
       state,

@@ -47,7 +47,7 @@ export function SharePanel({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
       </label>
       <p className="muted">{m.warning}</p>
       {tooLong ? (
-        <p className="status warn msg-note">{m.tooLong(link.length, SHARE_URL_LIMIT)}</p>
+        <p className="msg-warn">{m.tooLong(link.length, SHARE_URL_LIMIT)}</p>
       ) : (
         <div className="share-link">
           <input id="share-url" className="mono" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={m.copy} />

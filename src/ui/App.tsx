@@ -484,7 +484,7 @@ export function App() {
               ) : !flow ? (
                 <p className="empty">{running ? L.ui.waiting : L.ui.noMatch}</p>
               ) : view === 'messages' ? (
-                <HttpMessages flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
+                <HttpMessages key={flow.id} flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
               ) : view === 'share' ? (
                 <ShareView flow={flow} raws={session.rawsOf(flow)} names={session.names} limit={limit} />
               ) : (
