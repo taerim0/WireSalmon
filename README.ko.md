@@ -99,7 +99,7 @@ Windows 11에서 확인했습니다. Linux와 macOS의 일반적인 `dumpcap` �
 | `npm run dev` | 개발 서버 실행 (실시간 캡처 헬퍼 포함) |
 | `npm run build` | 타입 검사 후 정적 사이트를 `dist/`에 빌드 |
 | `npm run preview` | 빌드한 사이트 실행 (실시간 캡처 헬퍼 포함) |
-| `npm test` | 코어 테스트 실행 |
+| `npm test` | 코어와 캡처 서버 테스트 실행 |
 
 ## 폴더 구조
 

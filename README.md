@@ -97,7 +97,7 @@ Limits worth knowing:
 | `npm run dev` | Dev server with the live capture helper |
 | `npm run build` | Type-check and build the static site into `dist/` |
 | `npm run preview` | Serve the built site, with the live capture helper |
-| `npm test` | Run the core tests |
+| `npm test` | Run the core and capture server tests |
 
 ## Project layout
 
