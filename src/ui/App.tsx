@@ -57,6 +57,8 @@ export function App() {
   const [theme, toggleTheme] = useTheme();
   const sessionRef = useRef<Session | null>(null);
   const [version, setVersion] = useState(0);
+  /** 몇 번째로 연 캡처인지. 대화 번호는 캡처마다 1부터라, 앞 캡처의 화면 상태가 남지 않게 구별한다. */
+  const [opened, setOpened] = useState(0);
   const dirty = useRef(false);
   const [source, setSource] = useState<Source | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -201,6 +203,7 @@ export function App() {
     setQuery('');
     setAppFilter(null);
     setProblemsOnly(false);
+    setOpened((n) => n + 1);
     setVersion((v) => v + 1);
 
     if (from?.kind === 'file' || from?.kind === 'live') setSampleLocation(null);
@@ -210,7 +213,9 @@ export function App() {
     const session = new Session(L);
     let failure: AppError | null = null;
     try {
-      for (const raw of new CaptureReader().push(bytes)) session.add(raw);
+      const reader = new CaptureReader();
+      for (const raw of reader.push(bytes)) session.add(raw);
+      reader.end();
     } catch (e) {
       failure = { key: e instanceof CaptureError ? e.code : 'read' };
     }
@@ -225,9 +230,14 @@ export function App() {
   async function openFile(file: File | undefined) {
     if (!file) return;
     const request = ++loadRequest.current;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (request !== loadRequest.current) return;
-    turnPage(() => loadBytes(bytes, { kind: 'file', name: file.name }));
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request !== loadRequest.current) return;
+      turnPage(() => loadBytes(bytes, { kind: 'file', name: file.name }));
+    } catch {
+      // 폴더를 끌어다 놓았거나, 너무 크거나, 그사이 지워진 파일
+      if (request === loadRequest.current) setError({ key: 'read' });
+    }
   }
 
   function startLive() {
@@ -306,8 +316,10 @@ export function App() {
   const apps = useMemo(() => {
     const counts = new Map<string, number>();
     for (const flow of session?.flows ?? []) counts.set(flow.app, (counts.get(flow.app) ?? 0) + 1);
+    // 실시간 캡처에서는 대화의 종류가 나중에 바뀌기도 한다. 고른 단추가 사라지면 필터를 끌 수 없다.
+    if (appFilter && !counts.has(appFilter)) counts.set(appFilter, 0);
     return [...counts].sort((a, b) => b[1] - a[1]);
-  }, [session, version]);
+  }, [session, version, appFilter]);
 
   /** 문제가 있는 대화와 그 심각도 */
   const problems = useMemo(() => {
@@ -447,7 +459,7 @@ export function App() {
                 <div className="filters">
                   <input id="flow-search" type="search" placeholder={L.ui.search} value={query} onChange={(e) => setQuery(e.target.value)} />
                   <div className="chips">
-                    {problems.size > 0 && (
+                    {(problems.size > 0 || problemsOnly) && (
                       <button className="chip problem" onClick={() => setProblemsOnly(!problemsOnly)} aria-pressed={problemsOnly}>
                         ! {L.ui.problems(problems.size)}
                       </button>
@@ -470,7 +482,7 @@ export function App() {
               />
             </aside>
 
-            <section className="center">
+            <section className="center" key={opened}>
               <div className="card center-head">
                 <div>
                   <h1>{view === 'packets' ? L.ui.allPackets : flow ? flowTitle(flow, session.names, L) : ''}</h1>
@@ -503,7 +515,7 @@ export function App() {
                 </div>
               </div>
               {!flow ? (
-                <p className="empty">{running ? L.ui.waiting : L.ui.noMatch}</p>
+                <p className="empty">{running && session.packets.length === 0 ? L.ui.waiting : L.ui.noMatch}</p>
               ) : view === 'packets' ? (
                 <PacketTable
                   session={session}

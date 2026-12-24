@@ -91,6 +91,20 @@ export interface HttpMessage {
   bodyPackets: number[];
 }
 
+/** 본문이 있어야 하는데 하나도 읽지 못했는지. 본문이 원래 없는 메시지와 구별한다. */
+export const bodyMissing = (msg: HttpMessage) => msg.body.length === 0 && msg.cutBy !== undefined;
+
+/** 글자로 보여 줄 수 있는 본문인지: 종류가 글자라고 밝혔거나, 앞부분이 대부분 읽을 수 있는 글자일 때 */
+export function isText(msg: Pick<HttpMessage, 'contentType' | 'body'>): boolean {
+  // Office 문서(openxmlformats)처럼 이름 속에 xml이 들어 있을 뿐인 종류도 있어서 낱말의 끝까지 맞춰 본다
+  const type = (msg.contentType ?? '').split(';')[0].trim();
+  if (/^text\/|[/+-](json|xml|javascript|urlencoded)$/i.test(type)) return true;
+  const head = msg.body.subarray(0, 512);
+  let readable = 0;
+  for (const b of head) if (b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127) || b >= 0x80) readable++;
+  return head.length > 0 && readable / head.length > 0.95;
+}
+
 function indexOf(data: Uint8Array, pattern: number[], from: number): number {
   outer: for (let i = from; i + pattern.length <= data.length; i++) {
     for (let j = 0; j < pattern.length; j++) if (data[i + j] !== pattern[j]) continue outer;
@@ -141,6 +155,12 @@ function dechunk(data: Uint8Array, from: number): { body: Uint8Array; end: numbe
   return { body, end: Math.min(o, data.length), complete };
 }
 
+/** 최종 응답 전에 오는 1xx 응답인지. 101은 연결의 쓰임을 바꾸는 최종 응답이다. */
+export const isInterim = (status: number | undefined) => status !== undefined && status < 200 && status !== 101;
+
+/** 이 응답 뒤로는 연결에 HTTP가 아닌 것이 오가는지 (웹소켓, 프록시 터널) */
+const leavesHttp = (status: number | undefined, method: string | undefined) => status === 101 || (method === 'CONNECT' && status !== undefined && status >= 200 && status < 300);
+
 /**
  * 이어 붙인 스트림에서 HTTP/1.x 메시지를 차례로 읽어 낸다.
  * 응답을 읽을 때는 요청들의 방식(methods)을 넘겨야 한다: HEAD에 대한 응답은 길이를 알려도 본문이 없다.
@@ -167,8 +187,9 @@ export function parseHttp(stream: Stream, kind: 'request' | 'response', methods:
     const lengthHeader = get('content-length');
     const declared = lengthHeader !== undefined && /^\d+$/.test(lengthHeader) ? Number(lengthHeader) : undefined;
     const chunked = /chunked/i.test(get('transfer-encoding') ?? '');
-    const interim = code !== undefined && code < 200;
-    const bodiless = code !== undefined && (interim || code === 204 || code === 304 || methods[answering] === 'HEAD');
+    const interim = isInterim(code);
+    const last = leavesHttp(code, methods[answering]);
+    const bodiless = code !== undefined && (interim || last || code === 204 || code === 304 || methods[answering] === 'HEAD');
     if (code !== undefined && !interim) answering++;
 
     const head: HttpMessage['head'] = [];
@@ -221,7 +242,7 @@ export function parseHttp(stream: Stream, kind: 'request' | 'response', methods:
       headerPackets: packetsIn(off, bodyStart),
       bodyPackets: body.length ? packetsIn(bodyStart, end) : [],
     });
-    if (state !== 'complete') break;
+    if (state !== 'complete' || last) break;
     off = end;
   }
   return out;
@@ -240,7 +261,7 @@ export function pairExchanges(requests: HttpMessage[], responses: HttpMessage[])
   let i = 0;
   for (const response of responses) {
     exchanges[i] ??= { interim: [] };
-    if (response.status !== undefined && response.status < 200) exchanges[i].interim.push(response);
+    if (isInterim(response.status)) exchanges[i].interim.push(response);
     else exchanges[i++].response = response;
   }
   return exchanges;
@@ -286,6 +307,9 @@ export function httpConversation(flow: Flow): HttpConversation {
       'response',
       requests.map((r) => r.method ?? ''),
     );
+    // 터널 안에서 오간 요청은 이 대화의 요청이 아니다
+    const answered = responses.filter((r) => !isInterim(r.status)).length;
+    if (leavesHttp(responses.at(-1)?.status, requests[answered - 1]?.method)) requests.splice(answered);
     result.exchanges = pairExchanges(requests, responses);
     result.gap = up.stopped === 'gap' || down.stopped === 'gap';
     result.clipped = up.stopped === 'limit' || down.stopped === 'limit';

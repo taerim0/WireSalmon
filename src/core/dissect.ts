@@ -401,7 +401,7 @@ export function createDissector(L: Messages) {
     const meaning = (v6 ? m.v6 : m.v4)[type] ?? m.typeN(type);
     p.proto = v6 ? 'ICMPv6' : 'ICMP';
     p.appLabel = isEcho ? 'PING' : p.proto;
-    p.info = { icmp: { type, code: d[o + 1], v6, ...(isEcho ? { echo: type === 8 || type === 128 ? 'request' : 'reply', seq: u16(d, o + 6) } : {}) } };
+    p.info = { icmp: { type, code: d[o + 1], v6, ...(isEcho ? { echo: type === 8 || type === 128 ? 'request' : 'reply', ping: `${u16(d, o + 4)}:${u16(d, o + 6)}` } : {}) } };
     p.summary = !v6 && type === 8 && ttl <= TRACE_TTL ? m.shortLived(meaning, ttl) : meaning;
     p.flowKey = pairKey(v6 ? 'icmp6' : 'icmp', p.src, p.dst);
     // 오류 알림은 문제가 된 원래 패킷의 앞부분을 담고 있다. 그것을 읽어 원래 대화에 넣는다.
@@ -418,7 +418,7 @@ export function createDissector(L: Messages) {
         if (innerProto === 1) {
           p.flowKey = pairKey('icmp', innerSrc, innerDst);
           p.appLabel = 'PING';
-          p.info.icmp!.aboutSeq = u16(d, t + 6);
+          p.info.icmp!.aboutPing = `${u16(d, t + 4)}:${u16(d, t + 6)}`;
         } else {
           p.flowKey = pairKey(innerProto === 6 ? 'tcp' : 'udp', `${innerSrc}#${u16(d, t)}`, `${innerDst}#${u16(d, t + 2)}`);
           p.appLabel = undefined;
@@ -600,9 +600,10 @@ export function createDissector(L: Messages) {
     const fields: Field[] = [f(m.kind, response ? m.response : m.query, response ? m.responseKindHelp : m.queryKindHelp, [o + 2, o + 4]), f(m.id, `0x${hex(u16(d, o), 4)}`, m.idHelp, [o, o + 2])];
     p.proto = label;
     p.appLabel = label;
-    p.info = { dns: { response, rcode, answers: an } };
+    p.info = { dns: { id: u16(d, o), response, rcode, answers: an } };
     let off = o + 12;
     let qname = '';
+    let firstName = '';
     let qtype = 1;
     const answers: string[] = [];
     /** 주소가 아닌 첫 답: [종류, 값] */
@@ -621,6 +622,7 @@ export function createDissector(L: Messages) {
       }
       for (let i = 0; i < an; i++) {
         const [name, next] = dnsName(d, off, o, end);
+        firstName ||= name;
         need(d, next, 10);
         const type = u16(d, next);
         const ttl = u32(d, next + 4);
@@ -645,10 +647,12 @@ export function createDissector(L: Messages) {
       p.truncated = true;
     }
     if (response && rcode) fields.push(f(m.result, rcode === 3 ? m.nxdomain : m.errorCode(rcode), rcode === 3 ? m.nxdomainHelp : m.errorHelp, [o + 3, o + 4]));
+    // mDNS의 답에는 보통 질문이 들어 있지 않다
+    if (response) qname ||= firstName;
     p.host = qname || undefined;
     if (!response) p.summary = m.ask(qname, m.types[qtype] ?? m.info);
     else if (rcode === 3) p.summary = m.noSuchName(qname);
-    else if (answers.length) p.summary = m.resolved(qname, answers[0], answers.length - 1);
+    else if (answers.length) p.summary = m.resolved(p.names![0][1], answers[0], answers.length - 1);
     else if (an === 0) p.summary = m.noData(qname);
     else if (otherAnswer) p.summary = m.answerIs(qname, m.types[otherAnswer[0]] ?? m.info, otherAnswer[1], an - 1);
     else p.summary = m.answered(qname, an);

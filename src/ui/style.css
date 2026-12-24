@@ -1537,11 +1537,14 @@ div.msg-line[data-on='true'] {
   }
 }
 
-@media (max-width: 700px) {
-  /* 휴대폰에서는 페이지 전체가 스크롤된다. 여기서 끊기면 설명이 화면 아래에 붙지 못한다. */
+@media (max-width: 900px) {
+  /* 좁은 화면에서는 페이지 전체가 스크롤된다. 여기서 끊기면 설명이 화면 아래에 붙지 못한다. */
   .messages {
     overflow: visible;
   }
+}
+
+@media (max-width: 700px) {
   .msg {
     padding: 14px;
   }

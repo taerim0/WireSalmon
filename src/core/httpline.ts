@@ -36,7 +36,7 @@ export function requestFields(m: Messages['http'], method: string, path: string,
 
 /** 응답의 첫 줄에 적힌 상태 코드 */
 export function statusField(m: Messages['http'], status: string, reason: string): Field {
-  return { label: m.statusLabel, value: `${status} ${reason} — ${m.status[status] ?? m.statusClass(status[0])}`, help: m.statusHelp[status[0]] };
+  return { label: m.statusLabel, value: `${status} ${reason} — ${m.status[status] ?? m.statusClass(status[0])}`, help: m.statusHelp[status] ?? m.statusHelp[status[0]] };
 }
 
 /** 헤더 이름은 캡처에서 온 값이라 __proto__일 수도 있다. 사전에 직접 적어 둔 이름만 찾는다. */

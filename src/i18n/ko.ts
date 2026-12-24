@@ -224,6 +224,7 @@ export const ko = {
     relativeHelp: '패킷에 적힌 값이 아니라 WireSalmon이 계산한 값입니다. 실제 번호는 큰 수에서 시작해 읽기 어려워서, 이 대화의 첫 패킷을 0으로 놓고 다시 셌습니다.',
     syn: '① 연결 요청 (SYN) — "연결해도 될까요?"',
     synRetry: '① 연결 요청 다시 보냄 (SYN) — 답이 없어서 재시도',
+    synAgain: '① 연결 요청 다시 보냄 (SYN) — 거부되었지만 한 번 더 시도',
     synAck: '② 연결 수락 (SYN+ACK) — "좋아요, 저도 준비됐어요"',
     established: '③ 연결 확정 (ACK) — "확인했어요, 시작합시다"',
     ackOnly: '수신 확인 (ACK) — "잘 받았어요"',
@@ -407,6 +408,7 @@ export const ko = {
     statusLabel: '상태 코드',
     statusHelp: {
       '1': '아직 끝나지 않았고 다음 단계로 넘어간다는 중간 응답입니다.',
+      '101': '지금부터 이 연결을 HTTP가 아닌 다른 방식(예: 웹소켓)으로 쓰자는 요청을 서버가 받아들였다는 뜻입니다. 이 뒤에 오가는 데이터는 HTTP가 아닙니다.',
       '2': '서버가 요청을 문제없이 처리했다는 뜻입니다. 2로 시작하면 모두 성공입니다.',
       '3': '찾는 것이 다른 주소에 있거나, 전에 받아 둔 것을 그대로 쓰면 된다는 뜻입니다.',
       '4': '요청에 문제가 있어서 들어주지 못했다는 뜻입니다. 주소가 틀렸거나 로그인이 필요할 때 나옵니다.',
@@ -576,6 +578,7 @@ export const ko = {
     pingLoss: (lost: number, total: number): [string, string] => [`핑 ${total}번 중 ${lost}번은 응답이 없습니다`, '연결이 불안정합니다. 중간에 패킷이 사라지고 있습니다.'],
     unreachable: ['목적지에 도달할 수 없다는 알림이 오갔습니다', '가는 길에 있는 장비나 목적지가 "거기로는 전달할 수 없다"고 알린 것입니다. 주소가 틀렸거나, 경로가 없거나, 방화벽이 막았을 수 있습니다.'] as [string, string],
     portUnreachable: ['"그 포트에는 받는 프로그램이 없다"는 알림이 오갔습니다', '목적지 컴퓨터까지는 도착했지만 그 포트를 열어 둔 프로그램이 없었습니다. 프로그램이 통신을 먼저 끝낸 뒤 늦게 도착한 패킷에도 이 알림이 나가므로, 대개 문제가 아닙니다.'] as [string, string],
+    tooBig: ['패킷이 너무 크니 줄여서 보내 달라는 알림이 오갔습니다', '가는 길에 큰 패킷이 지나갈 수 없는 구간이 있어서, 그 앞의 장비가 알려 준 것입니다. 보내는 쪽이 크기를 줄여 다시 보내면 통신은 이어집니다. VPN을 쓸 때 흔하며, 대개 문제가 아닙니다.'] as [string, string],
     ttlExpired: ['수명이 다해 버려졌다는 알림을 받았습니다', '경로를 추적하는 도구(traceroute)를 쓸 때는 정상입니다. 그렇지 않다면 패킷이 같은 길을 맴돌고 있을 수 있습니다.'] as [string, string],
     arpOk: ['MAC 주소를 알아냈습니다', '질문에 대한 답이 돌아왔습니다.'] as [string, string],
     arpNoReply: (ip: string): [string, string] => [
@@ -633,7 +636,8 @@ export const ko = {
     requestN: (n: number) => `요청 ${n}`,
     request: '요청',
     response: '응답',
-    facts: (headers: number, body: string | null) => `헤더 ${headers}개 · ${body ? `본문 ${body}` : '본문 없음'}`,
+    /** missing은 본문이 있어야 하는데 읽지 못했다는 뜻이다 */
+    facts: (headers: number, body: string | null, missing: boolean) => `헤더 ${headers}개 · ${body ? `본문 ${body}` : missing ? '본문을 읽지 못함' : '본문 없음'}`,
     packet: (no: number) => `${no}번 패킷`,
     morePackets: (n: number) => `외 ${n}개`,
     /** 메시지를 이루는 부분 */
@@ -646,6 +650,7 @@ export const ko = {
     statusLineHelp: '요청을 어떻게 처리했는지 한 줄로 적습니다.',
     blankHelp: '헤더가 여기서 끝난다는 표시입니다. 이 줄 다음부터는 본문입니다.',
     blankNoBodyHelp: '헤더가 여기서 끝난다는 표시입니다. 이 메시지에는 본문이 없어서 여기가 끝입니다.',
+    blankMissingHelp: '헤더가 여기서 끝난다는 표시입니다. 이 줄 다음에 본문이 있어야 하지만, 이 캡처에서는 읽지 못했습니다.',
     value: '값',
     prevLine: '이전 줄',
     nextLine: '다음 줄',
@@ -1025,6 +1030,8 @@ export const ko = {
     image: '이미지',
     imageHelp: '노트나 과제에 붙일 그림 한 장으로 만듭니다.',
     imageHolds: '그림에는 사이트 이름, 주소, 요청한 경로처럼 화면에 보이는 한 줄 설명이 들어갑니다. 쿠키 같은 자세한 항목은 들어가지 않습니다.',
+    imageTooLong: '대화가 너무 길어 그림 한 장으로 만들 수 없습니다. 캡처 파일을 직접 전달해 주세요.',
+    imageFailed: '이미지를 저장하지 못했습니다.',
     preview: '저장될 그림 미리 보기',
     headers: '내용 빼고 (추천)',
     headersHelp: '주소, 포트, 시간 간격, TCP 신호만 담습니다. 사이트 이름과 주고받은 내용은 빠집니다.',
@@ -1037,6 +1044,7 @@ export const ko = {
     copied: '복사했습니다',
     copyFailed: '복사하지 못했습니다. 위 칸의 링크를 직접 복사해 주세요.',
     failed: '링크를 만들지 못했습니다. 브라우저를 최신 버전으로 바꾸거나 캡처 파일을 직접 전달해 주세요.',
+    outdated: (n: number) => `위 칸의 링크에는 처음 ${n.toLocaleString('ko-KR')}개 패킷만 들어 있습니다. 그 뒤에 온 패킷까지 담아 곧 새로 만듭니다.`,
     length: (n: number) => `링크 길이 ${n.toLocaleString('ko-KR')}자.`,
     tooLong: (n: number, limit: number) => `링크가 ${n.toLocaleString('ko-KR')}자로 너무 깁니다(최대 ${limit.toLocaleString('ko-KR')}자). 메신저에서 잘릴 수 있으니 캡처 파일을 직접 전달해 주세요.`,
     source: '공유 링크로 받은 대화',

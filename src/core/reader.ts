@@ -48,6 +48,11 @@ export class CaptureReader {
     return out;
   }
 
+  /** 더 넣을 것이 없을 때 부른다. 파일 머리말도 다 읽지 못하고 끝났으면 캡처 파일이 아니다. */
+  end() {
+    if (!this.format) throw new CaptureError('format');
+  }
+
   private u32(o: number): number {
     const d = this.buf;
     return this.le
@@ -65,8 +70,9 @@ export class CaptureReader {
     if (d.length - off < 4) return 0;
     const magic = ((d[off] << 24) | (d[off + 1] << 16) | (d[off + 2] << 8) | d[off + 3]) >>> 0;
     if (magic === 0x0a0d0d0a) {
-      this.format = 'pcapng';
-      return this.pcapngBlock(off, []);
+      const used = this.pcapngBlock(off, []);
+      if (used) this.format = 'pcapng';
+      return used;
     }
     const kinds: Record<number, [boolean, number]> = {
       0xd4c3b2a1: [true, 1e-6],

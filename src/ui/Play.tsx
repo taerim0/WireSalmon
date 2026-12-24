@@ -35,7 +35,8 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
     return trips.find((x) => x.packet === start)?.shown ?? 0;
   });
   // 똑같은 시각에 떠난 패킷들은 재생 위치로 구별할 수 없어서, 직접 고른 것은 따로 기억한다
-  const [picked, setPicked] = useState<Packet | null>(start);
+  // 언어를 바꾸면 패킷 객체가 새로 만들어지므로 번호로 기억한다
+  const [picked, setPicked] = useState<number | null>(start?.no ?? null);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
 
@@ -58,7 +59,7 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
 
   const { t, idle } = realTime(play, at);
   let last = Math.max(0, trips.findLastIndex((x) => x.leaves <= at));
-  if (picked) last = Math.max(0, trips.findIndex((x) => x.packet === picked));
+  if (picked !== null) last = Math.max(0, trips.findIndex((x) => x.packet.no === picked));
   const now = trips[last];
   const a = endpointName(flow.a, names);
   const b = endpointName(flow.b, names);
@@ -70,7 +71,7 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
   }, []);
   const pick = useCallback((trip: Trip) => {
     jump(trip.shown);
-    setPicked(trip.packet);
+    setPicked(trip.packet.no);
   }, [jump]);
 
   const flying = trips.flatMap((trip, i) => {

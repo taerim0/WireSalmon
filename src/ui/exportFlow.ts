@@ -11,6 +11,15 @@ const LINE = 18;
 /** 캔버스가 너무 커지면 브라우저가 그리지 못하므로 그 안에서 선명도를 정한다 */
 const MAX_CANVAS = 30000;
 
+/** 그림이 너무 길어 브라우저가 만들 수 없음 */
+export class ImageTooLong extends Error {}
+
+/** 그림을 몇 배로 선명하게 그릴지. 1배보다 줄이면 글자를 읽기 어려우므로, 1배로도 넘치면 만들지 않는다(null). */
+export function imageScale(height: number): number | null {
+  const scale = Math.min(2, Math.floor(MAX_CANVAS / height));
+  return scale >= 1 ? scale : null;
+}
+
 interface Theme {
   bg: string;
   text: string;
@@ -81,7 +90,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, firstI
 
 type Row = { kind: 'stage'; text: string; height: number } | { kind: 'packet'; packet: Packet; lines: string[]; height: number };
 
-/** 대화의 앞에서부터 packets까지를 그림으로 그린다. 좁게 그리면 글이 더 여러 줄로 나뉜다. */
+/** 대화의 앞에서부터 packets까지를 그림으로 그린다. 좁게 그리면 글이 더 여러 줄로 나뉜다. 너무 길면 ImageTooLong을 던진다. */
 export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, string>, L: Messages, width = WIDTH): HTMLCanvasElement {
   const t = theme();
   const font = (size: number, weight = 400) => `${weight} ${size}px ${t.font}`;
@@ -109,7 +118,8 @@ export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, strin
   const bodyHeight = rows.reduce((n, r) => n + r.height, 0);
   const footerHeight = 40;
   const height = headerHeight + endsHeight + bodyHeight + footerHeight;
-  const scale = Math.max(1, Math.min(2, Math.floor(MAX_CANVAS / height)));
+  const scale = imageScale(height);
+  if (scale === null) throw new ImageTooLong();
 
   // 2. 그리기
   const canvas = document.createElement('canvas');
@@ -247,7 +257,8 @@ export function drawFlow(flow: Flow, packets: Packet[], names: Map<string, strin
   return canvas;
 }
 
-const toBlob = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('empty'))), 'image/png'));
+// 한도는 브라우저마다 달라서, 그린 뒤에 null을 받는 것도 너무 길다는 뜻으로 본다
+const toBlob = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new ImageTooLong())), 'image/png'));
 
 /** 그림을 PNG 파일로 내려받게 한다 */
 export async function saveFlowImage(canvas: HTMLCanvasElement, name: string) {
@@ -264,5 +275,8 @@ export async function copyFlowImage(canvas: HTMLCanvasElement) {
   // 클릭한 순간에 ClipboardItem을 만들어야 브라우저가 허락하므로, 그림은 약속(Promise)으로 넘긴다
   // 창에 초점이 없으면 브라우저가 답을 주지 않고 멈춰 있기도 해서, 잠시 뒤에는 실패로 본다
   const giveUp = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
-  await Promise.race([navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(canvas) })]), giveUp]);
+  const png = toBlob(canvas);
+  const written = navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  // 그림을 만들지 못했으면 클립보드의 오류보다 그 까닭이 먼저 나오도록 함께 기다린다
+  await Promise.race([Promise.all([png, written]), giveUp]);
 }
