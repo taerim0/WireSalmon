@@ -6,9 +6,11 @@ import type { Packet } from '../core/types.ts';
 import { useMessages } from './locale.ts';
 import { useLeaving } from './motion.ts';
 
-/** style.css의 .prow, .phead 높이와 같아야 한다 */
-const ROW = 28;
-const HEAD = 42;
+/** 줄 높이 (rem). style.css의 .prow, .phead 높이와 같아야 한다. */
+const ROW_REM = 1.75;
+const HEAD_REM = 2.625;
+
+const remInPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 /** Wireshark식 전체 패킷 목록과, 고른 줄의 칸마다 붙는 설명 */
 export function PacketTable(props: {
@@ -79,6 +81,10 @@ function Rows(props: { packets: Packet[]; t0: number; problems: Map<number, 'bad
   const shown = useRef(false);
   const [top, setTop] = useState(0);
   const [height, setHeight] = useState(600);
+  /** 화면 너비에 따라 전체 크기가 달라지면 줄 높이도 달라진다 */
+  const [rem, setRem] = useState(remInPx);
+  const ROW = ROW_REM * rem;
+  const HEAD = HEAD_REM * rem;
   const no = packets[at].no;
 
   // 고른 줄이 가려져 있으면 보이는 곳까지만 옮긴다. 처음 열 때는 가운데에 둔다.
@@ -94,7 +100,10 @@ function Rows(props: { packets: Packet[]; t0: number; problems: Map<number, 'bad
   }, [no]);
   useEffect(() => {
     const el = ref.current!;
-    const observer = new ResizeObserver(() => setHeight(el.clientHeight));
+    const observer = new ResizeObserver(() => {
+      setHeight(el.clientHeight);
+      setRem(remInPx());
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

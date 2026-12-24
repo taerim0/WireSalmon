@@ -429,7 +429,7 @@ export function App() {
       >
         <header className="topbar">
           <button className="home" onClick={goHome} title={L.ui.goHome}>
-            <img className="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={24} height={24} /> WireSalmon
+            <img className="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" /> WireSalmon
           </button>
           <input ref={fileInput} type="file" accept=".pcap,.pcapng,.cap" hidden onChange={(e) => {
             const file = e.target.files?.[0];
@@ -654,7 +654,7 @@ function CaptureInfo({ source, running, asking, onOpen }: { source: Source; runn
 /** 누르면 바뀔 테마를 나타내는 해 또는 달 */
 function ThemeIcon({ to }: { to: Theme }) {
   return (
-    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {to === 'light' ? (
         <>
           <circle cx={12} cy={12} r={4} />
