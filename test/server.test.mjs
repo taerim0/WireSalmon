@@ -1,7 +1,7 @@
 // 캡처 헬퍼가 누구의 요청을 받는지 확인한다. 실제 네트워크와 dumpcap은 쓰지 않는다.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { attachCapture } from '../server/capture.mjs';
+import { attachCapture, relay } from '../server/capture.mjs';
 import config from '../vite.config.ts';
 
 const server = new EventEmitter();
@@ -34,6 +34,38 @@ interfaces({ socket: { remoteAddress: '192.168.0.20' } }, res);
 assert.deepEqual([res.statusCode, res.body], [403, undefined]);
 
 console.log('capture access checks passed');
+
+// 멈추라고 하면 dumpcap이 아직 넘기지 않은 패킷까지 받은 뒤에 끝낸다
+{
+  const sent = [];
+  const ws = Object.assign(new EventEmitter(), { OPEN: 1, readyState: 1, bufferedAmount: 0, send: (data) => sent.push(String(data)), close: () => (ws.readyState = 3) });
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), killed: false });
+  const ended = new Promise((resolve) => {
+    child.kill = () => {
+      child.killed = true;
+      child.stdout.emit('data', 'last');
+      child.emit('close', null);
+      resolve();
+    };
+  });
+  relay(ws, child);
+  child.stdout.emit('data', 'first');
+  ws.emit('message', 'stop');
+  assert.equal(child.killed, false);
+  child.stdout.emit('data', 'held back');
+  await ended;
+  assert.deepEqual([sent, ws.readyState], [['first', 'held back', 'last'], 3]);
+}
+// 브라우저가 떠나면 기다리지 않는다
+{
+  let killed = false;
+  const ws = new EventEmitter();
+  relay(ws, Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => (killed = true) }));
+  ws.emit('close');
+  assert.equal(killed, true);
+}
+
+console.log('capture relay checks passed');
 
 // 빌드 결과에는 캡처 내용이 밖으로 나가지 못하게 막는 CSP가 들어간다
 const csp = config.plugins.flat().find((plugin) => plugin?.name === 'wiresalmon-csp');

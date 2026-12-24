@@ -76,6 +76,8 @@ export function App() {
   const [interfaces, setInterfaces] = useState<CaptureInterface[] | null>(null);
   const [iface, setIface] = useState('');
   const [running, setRunning] = useState(false);
+  /** 멈춤을 누른 뒤 남은 패킷을 받고 있는지 */
+  const [stopping, setStopping] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const openMenu = useRef<HTMLDivElement>(null);
@@ -250,6 +252,7 @@ export function App() {
     ws.binaryType = 'arraybuffer';
     socket.current = ws;
     setRunning(true);
+    setStopping(false);
     ws.onmessage = (ev) => {
       if (typeof ev.data === 'string') {
         const message = JSON.parse(ev.data) as { error?: string; detail?: string };
@@ -276,6 +279,17 @@ export function App() {
         setRunning(false);
       }
     };
+  }
+
+  /** 누르기 직전의 패킷은 아직 dumpcap에 모여 있을 수 있어서, 바로 끊지 않고 서버가 마저 보내고 끊게 한다 */
+  function stopLive() {
+    const ws = socket.current;
+    if (!ws) return;
+    if (ws.readyState !== WebSocket.OPEN) return ws.close();
+    setStopping(true);
+    ws.send('stop');
+    // 서버가 끊어 주지 않더라도 멈춘다
+    setTimeout(() => ws.close(), 3000);
   }
 
   /** 표나 메시지에서 고른 패킷을 그 대화 안에서 펼친다 */
@@ -389,7 +403,7 @@ export function App() {
             <>
               <CaptureInfo source={source} running={running} onOpen={selectSample} />
               {running && (
-                <button className="btn danger" onClick={() => socket.current?.close()}>
+                <button className="btn danger" onClick={stopLive} disabled={stopping}>
                   {L.ui.liveStop}
                 </button>
               )}
@@ -530,7 +544,7 @@ export function App() {
               ) : view === 'messages' ? (
                 <HttpMessages key={flow.id} flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
               ) : view === 'share' ? (
-                <ShareView key={flow.id} flow={flow} raws={session.rawsOf(flow)} names={session.names} limit={limit} />
+                <ShareView key={flow.id} flow={flow} raws={session.rawsOf(flow)} names={session.names} limit={limit} live={running} />
               ) : (
                 <div className="flow-view" key={`${flow.id}-${view}`}>
                   {view === 'one' ? (
