@@ -5,9 +5,10 @@ import type { Flow, Packet } from '../core/types.ts';
 import type { Messages } from '../i18n/index.ts';
 import { useMessages } from './locale.ts';
 
-/** 보통 빠르기에서 패킷 하나가 건너가는 데 걸리는 시간 (ms) */
+/** 가장 빠르게 재생할 때 패킷 하나가 건너가는 데 걸리는 시간 (ms) */
 const CROSSING = 900;
-const SPEEDS = [0.4, 1, 3];
+/** 느린 것부터. 예시 캡처의 IP 주소 할당 대화에서 750배, 500배, 200배 느리게가 되는 비율이다. */
+const SPEEDS = [200 / 750, 200 / 500, 1];
 /** 동시에 날아가는 패킷이 겹치지 않게 나누는 줄. 높이는 style.css의 .play-air와 맞춘다. */
 const LANES = 6;
 /** rem */
@@ -38,7 +39,7 @@ export function PlayView({ flow, names, limit, start, meRight }: { flow: Flow; n
   // 똑같은 시각에 떠난 패킷들은 재생 위치로 구별할 수 없어서, 직접 고른 것은 따로 기억한다
   // 언어를 바꾸면 패킷 객체가 새로 만들어지므로 번호로 기억한다
   const [picked, setPicked] = useState<number | null>(start?.no ?? null);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(SPEEDS[0]);
   const [playing, setPlaying] = useState(false);
 
   const ended = at >= play.length;
