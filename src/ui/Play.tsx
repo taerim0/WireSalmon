@@ -25,7 +25,7 @@ function stateOf(trip: Trip, t: number, ended: boolean): State {
 }
 
 /** 대화를 재생한다. 패킷이 두 상대 사이를 실제 시간 간격대로 오간다. */
-export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map<string, string>; limit: number; start: Packet | null }) {
+export function PlayView({ flow, names, limit, start, meRight }: { flow: Flow; names: Map<string, string>; limit: number; start: Packet | null; /** 학습 샘플에서는 전체 흐름과 똑같이 내 컴퓨터를 오른쪽에 둔다 */ meRight: boolean }) {
   const L = useMessages();
   const m = L.play;
   const count = Math.min(flow.packets.length, limit);
@@ -80,9 +80,12 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
     const gone = trip.fate === 'lost' && way > LOST_AT;
     const along = gone ? LOST_AT : Math.max(0, way);
     const name = m.numbered(trip.packet.no.toLocaleString(L.tag), shortName(trip.packet, L));
-    return [{ trip, gone, x: trip.fromA ? along : 1 - along, y: (i % LANES) * LANE + LANE / 2, text: gone ? m.vanished(name) : name }];
+    return [{ trip, gone, x: trip.fromA === meRight ? 1 - along : along, y: (i % LANES) * LANE + LANE / 2, text: gone ? m.vanished(name) : name }];
   });
   const quiet = ended ? m.ended : idle ? m.idle(duration(idle, L)) : flying.length ? '' : m.nothing;
+
+  const sideA = <Side name={a} role={L.flow.initiator} isA play={play} t={t} />;
+  const sideB = <Side name={b} role={L.flow.peer} isA={false} play={play} t={t} />;
 
   return (
     <div className="play-view">
@@ -94,7 +97,7 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
           </span>
         </div>
         <div className="play-stage">
-          <Side name={a} role={L.flow.initiator} isA play={play} t={t} />
+          {meRight ? sideB : sideA}
           <div className="play-air" role="img" aria-label={flying.length ? m.onTheWay(flying.map((f) => f.text).join(', ')) : quiet}>
             {quiet && <span className="play-quiet">{quiet}</span>}
             {flying.map((f) => (
@@ -103,7 +106,7 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
               </span>
             ))}
           </div>
-          <Side name={b} role={L.flow.peer} isA={false} play={play} t={t} />
+          {meRight ? sideA : sideB}
         </div>
         <div className="play-now" aria-live={playing ? 'off' : 'polite'}>
           <p className="muted">{m.where(now.packet.no.toLocaleString(L.tag), now.fromA ? a : b, now.fromA ? b : a)}</p>
@@ -141,7 +144,7 @@ export function PlayView({ flow, names, limit, start }: { flow: Flow; names: Map
           {count < flow.packets.length && ` ${m.cut(count.toLocaleString(L.tag))}`}
         </p>
       </section>
-      <TripList play={play} flow={flow} t={t} ended={ended} current={now} onPick={pick} />
+      <TripList play={play} flow={flow} t={t} ended={ended} current={now} meRight={meRight} onPick={pick} />
     </div>
   );
 }
@@ -196,7 +199,7 @@ const Marks = memo(function Marks({ play }: { play: Playback }) {
   );
 });
 
-function TripList({ play, flow, t, ended, current, onPick }: { play: Playback; flow: Flow; t: number; ended: boolean; current: Trip; onPick: (trip: Trip) => void }) {
+function TripList({ play, flow, t, ended, current, meRight, onPick }: { play: Playback; flow: Flow; t: number; ended: boolean; current: Trip; meRight: boolean; onPick: (trip: Trip) => void }) {
   const L = useMessages();
   const list = useRef<HTMLElement>(null);
   const trips = useMemo(() => [...play.trips].sort((x, y) => x.packet.no - y.packet.no), [play]);
@@ -213,19 +216,19 @@ function TripList({ play, flow, t, ended, current, onPick }: { play: Playback; f
   return (
     <section className="card play-list" ref={list} aria-label={L.play.list}>
       {trips.map((trip) => (
-        <TripRow key={trip.packet.no} trip={trip} time={L.ui.seconds((trip.packet.ts - flow.firstTs).toFixed(3))} state={stateOf(trip, t, ended)} onPick={onPick} />
+        <TripRow key={trip.packet.no} trip={trip} time={L.ui.seconds((trip.packet.ts - flow.firstTs).toFixed(3))} state={stateOf(trip, t, ended)} toRight={trip.fromA !== meRight} onPick={onPick} />
       ))}
     </section>
   );
 }
 
 /** 재생하는 동안 상태가 바뀐 줄만 다시 그린다 */
-const TripRow = memo(function TripRow({ trip, time, state, onPick }: { trip: Trip; time: string; state: State; onPick: (trip: Trip) => void }) {
+const TripRow = memo(function TripRow({ trip, time, state, toRight, onPick }: { trip: Trip; time: string; state: State; toRight: boolean; onPick: (trip: Trip) => void }) {
   const L = useMessages();
   return (
     <button className={trip.fromA ? 'me' : 'peer'} data-no={trip.packet.no} data-state={state} onClick={() => onPick(trip)}>
       <span className="muted">{time}</span>
-      <i aria-hidden="true">{trip.fromA ? '→' : '←'}</i>
+      <i aria-hidden="true">{toRight ? '→' : '←'}</i>
       <span>{trip.packet.summary}</span>
       <span className="muted">{L.play.states[state]}</span>
     </button>

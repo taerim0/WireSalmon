@@ -125,9 +125,13 @@ export function WholeFlow(props: {
   limit: number;
   onLimit: (limit: number) => void;
   selected: number | null;
-  onSelect: (no: number | null) => void;
+  onPress: (no: number) => void;
+  /** 질문의 답으로 누른 패킷과, 맞았는지 */
+  pick: { no: number; right: boolean } | null;
+  /** 쉬었다는 표시를 가린다. 가장 오래 기다린 곳을 찾는 질문에서는 이것이 답이다. */
+  hideQuiet: boolean;
 }) {
-  const { flow, names, limit, onLimit, selected, onSelect } = props;
+  const { flow, names, limit, onLimit, selected, onPress, pick, hideQuiet } = props;
   const L = useMessages();
   const [signal, setSignal] = useState<string | null>(null);
   /** 보고 있는 계층. 다른 패킷을 펼쳐도 같은 계층을 이어서 본다. */
@@ -159,22 +163,25 @@ export function WholeFlow(props: {
     const from = pressed.current;
     pressed.current = null;
     if (from) settle(ref.current!);
-    const bubble = ref.current!.querySelector<HTMLElement>(`[data-no="${from?.no ?? selected}"]`);
+    const bubble = ref.current!.querySelector<HTMLElement>(`[data-no="${from?.no ?? selected ?? pick?.no}"]`);
     if (!bubble) return;
     // 휴대폰에서는 이 칸이 아니라 페이지 전체가 스크롤된다
     const box = ref.current!.parentElement!;
     const own = getComputedStyle(box).overflowY === 'auto';
     const scroller = own ? box : document.scrollingElement!;
-    const highest = (own ? box.getBoundingClientRect().top : 0) + 12;
+    // 휴대폰에서는 질문 카드가 화면 위에 붙어 있다
+    const asked = box.previousElementSibling?.matches('.ask') ? box.previousElementSibling.getBoundingClientRect().height : 0;
+    const highest = (own ? box.getBoundingClientRect().top : asked) + 12;
     const lowest = own ? box.getBoundingClientRect().bottom : window.innerHeight;
     const { top } = bubble.getBoundingClientRect();
     let by = top - (from?.top ?? highest);
-    // 펼친 내용이 아래로 잘리면, 말풍선이 화면 위로 나가지 않는 만큼만 올린다
+    // 펼친 내용이나 말풍선이 아래로 잘리면, 말풍선이 화면 위로 나가지 않는 만큼만 올린다. 문제를 풀면 위쪽 카드가 한 줄 늘어나서 말풍선은 여유를 더 둔다.
     const opened = bubble.nextElementSibling;
-    if (opened?.matches('.packet')) by += Math.max(0, Math.min(opened.getBoundingClientRect().bottom + 12 - by - lowest, top - by - highest));
+    const last = opened?.matches('.packet') ? opened : bubble;
+    by += Math.max(0, Math.min(last.getBoundingClientRect().bottom + (last === bubble ? 36 : 12) - by - lowest, top - by - highest));
     scroller.scrollTop += by;
     if (from) slideFrom(ref.current!, from.before);
-  }, [selected]);
+  }, [selected, pick?.no, hideQuiet]);
 
   function pickSignal(name: string) {
     if (name === signal) return setSignal(null);
@@ -213,7 +220,7 @@ export function WholeFlow(props: {
                 const open = p.no === selected;
                 return (
                   <Fragment key={p.no}>
-                    {quiet >= QUIET && (
+                    {quiet >= QUIET && !hideQuiet && (
                       <p className="quiet" data-slide={`quiet-${p.no}`}>
                         {L.ui.quiet(quiet.toFixed(1))}
                       </p>
@@ -221,11 +228,12 @@ export function WholeFlow(props: {
                     <button
                       className={`bubble ${p.fromA ? 'me' : 'peer'}${signal && !hasSignal(p, signal) ? ' dim' : ''}`}
                       data-no={p.no}
+                      data-pick={p.no === pick?.no ? (pick.right ? 'right' : 'wrong') : undefined}
                       data-slide={p.no}
                       aria-expanded={open}
                       onClick={(e) => {
                         pressed.current = { no: p.no, top: e.currentTarget.getBoundingClientRect().top, before: snapshot(ref.current!) };
-                        onSelect(open ? null : p.no);
+                        onPress(p.no);
                       }}
                     >
                       <Said packet={p} flow={flow} />
@@ -346,16 +354,23 @@ export function StepView({ flow, names, selected, onSelect }: { flow: Flow; name
 const TONE_ICON = { ok: '✓', info: 'i', warn: '!', bad: '×' } as const;
 
 /** 대화의 결론 한 줄. 나머지 진단과 걸린 시간은 "자세히"에 있다. */
-export function Verdict({ flow, names, now }: { flow: Flow; names: Map<string, string>; now: number }) {
+export function Verdict({ hidden, flow, names, now }: { /** 질문을 풀기 전이라 결론을 보이지 않는다 */ hidden: boolean; flow: Flow; names: Map<string, string>; now: number }) {
   const L = useMessages();
   const m = L.timing;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useSmoothHeight(ref, String(open));
+  useSmoothHeight(ref, `${hidden} ${open}`);
   const list = findings(flow, names, L, now);
   const { phases, totalMs, slowest } = timing(flow);
   const main = (['bad', 'warn', 'ok', 'info'] as const).map((tone) => list.find((f) => f.tone === tone)).find(Boolean);
   const problem = main?.tone === 'bad' || main?.tone === 'warn';
+  if (hidden) {
+    return (
+      <div className="verdict" ref={ref}>
+        <p className="muted">{L.quiz.waiting}</p>
+      </div>
+    );
+  }
   return (
     <div className="verdict" ref={ref}>
       <p>

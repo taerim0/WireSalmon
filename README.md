@@ -33,7 +33,7 @@ Files are parsed inside the browser. Nothing is uploaded. See [Privacy](#privacy
 
 ## Built-in samples
 
-There are 26 samples, each a small capture about exactly one topic. They are listed in learning order and can be regrouped by layer. Opening one shows a line saying what to look at. The selected sample is kept in the URL, so reloading or sharing the link opens the same sample. Browser back and forward move between samples; capture files and live captures are not restored.
+There are 26 samples, each a small capture about exactly one topic. They are listed in learning order and can be regrouped by layer. Opening one asks a question that you answer by clicking a packet; the explanation and the diagnosis appear once you have the answer. The selected sample is kept in the URL, so reloading or sharing the link opens the same sample. Browser back and forward move between samples; capture files and live captures are not restored.
 
 | Step | Samples |
 |---|---|
