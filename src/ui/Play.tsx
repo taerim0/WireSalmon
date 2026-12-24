@@ -10,7 +10,8 @@ const CROSSING = 900;
 const SPEEDS = [0.4, 1, 3];
 /** 동시에 날아가는 패킷이 겹치지 않게 나누는 줄. 높이는 style.css의 .play-air와 맞춘다. */
 const LANES = 6;
-const LANE = 30;
+/** rem */
+const LANE = 1.875;
 
 /** 재생 위치와 시각을 오갈 때 생기는 소수점 오차 (ms) */
 const SLIP = 1e-6;
@@ -101,7 +102,7 @@ export function PlayView({ flow, names, limit, start, meRight }: { flow: Flow; n
           <div className="play-air" role="img" aria-label={flying.length ? m.onTheWay(flying.map((f) => f.text).join(', ')) : quiet}>
             {quiet && <span className="play-quiet">{quiet}</span>}
             {flying.map((f) => (
-              <span key={f.trip.packet.no} className={`play-packet ${f.trip.fromA ? 'me' : 'peer'}${f.gone ? ' gone' : ''}`} style={{ left: `${9 + f.x * 82}%`, top: f.y }}>
+              <span key={f.trip.packet.no} className={`play-packet ${f.trip.fromA ? 'me' : 'peer'}${f.gone ? ' gone' : ''}`} style={{ left: `${9 + f.x * 82}%`, top: `${f.y}rem` }}>
                 {f.text}
               </span>
             ))}
