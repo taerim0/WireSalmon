@@ -1,21 +1,12 @@
 import { useRef, useState } from 'react';
 import { headerHelp, headerLines, requestFields, STATUS_LINE, statusField } from '../core/httpline.ts';
-import { httpConversation, isInterim, type HttpMessage } from '../core/stream.ts';
+import { bodyMissing, httpConversation, isInterim, isText, type HttpMessage } from '../core/stream.ts';
 import type { Field, Flow } from '../core/types.ts';
 import type { Messages } from '../i18n/index.ts';
 import { useMessages } from './locale.ts';
 import { turnPage, useLeaving } from './motion.ts';
 
 const TEXT_LIMIT = 8192;
-
-/** 글자로 보여 줄 수 있는 본문인지: 종류가 글자라고 밝혔거나, 앞부분이 대부분 읽을 수 있는 글자일 때 */
-function isText(msg: HttpMessage): boolean {
-  if (/text|json|xml|javascript|html|urlencoded/i.test(msg.contentType ?? '')) return true;
-  const head = msg.body.subarray(0, 512);
-  let readable = 0;
-  for (const b of head) if (b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127) || b >= 0x80) readable++;
-  return head.length > 0 && readable / head.length > 0.95;
-}
 
 /** 본문을 글자로 바꾼다. 서버가 밝힌 문자 집합(예: euc-kr)을 따르고, 모르는 것이면 UTF-8로 읽는다. */
 function decodeBody(msg: HttpMessage, bytes: Uint8Array): string {
@@ -81,7 +72,7 @@ function linesOf(msg: HttpMessage, who: string, L: Messages): Line[] {
   ];
   for (const { text, packets } of rest) {
     if (!text) {
-      lines.push(line(m.blank, '', packets, { help: [msg.body.length ? m.blankHelp : m.blankNoBodyHelp] }));
+      lines.push(line(m.blank, '', packets, { help: [msg.body.length ? m.blankHelp : bodyMissing(msg) ? m.blankMissingHelp : m.blankNoBodyHelp] }));
       continue;
     }
     const [name, value] = headerLines([text])[0] ?? [text, ''];
@@ -148,7 +139,7 @@ export function HttpMessages(props: { flow: Flow; selected: number | null; onSel
     return (
       <article key={key} className={`card msg ${msg.kind}`}>
         <h2>
-          {name(msg)} <span className="muted">{m.facts(msg.headers.length, msg.body.length ? L.packet.bytes(msg.body.length) : null)}</span>
+          {name(msg)} <span className="muted">{m.facts(msg.headers.length, msg.body.length ? L.packet.bytes(msg.body.length) : null, bodyMissing(msg))}</span>
         </h2>
         {groups.map((group, i) => (
           <div key={i} className="msg-group">

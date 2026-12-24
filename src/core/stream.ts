@@ -91,6 +91,20 @@ export interface HttpMessage {
   bodyPackets: number[];
 }
 
+/** 본문이 있어야 하는데 하나도 읽지 못했는지. 본문이 원래 없는 메시지와 구별한다. */
+export const bodyMissing = (msg: HttpMessage) => msg.body.length === 0 && msg.cutBy !== undefined;
+
+/** 글자로 보여 줄 수 있는 본문인지: 종류가 글자라고 밝혔거나, 앞부분이 대부분 읽을 수 있는 글자일 때 */
+export function isText(msg: Pick<HttpMessage, 'contentType' | 'body'>): boolean {
+  // Office 문서(openxmlformats)처럼 이름 속에 xml이 들어 있을 뿐인 종류도 있어서 낱말의 끝까지 맞춰 본다
+  const type = (msg.contentType ?? '').split(';')[0].trim();
+  if (/^text\/|[/+-](json|xml|javascript|urlencoded)$/i.test(type)) return true;
+  const head = msg.body.subarray(0, 512);
+  let readable = 0;
+  for (const b of head) if (b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127) || b >= 0x80) readable++;
+  return head.length > 0 && readable / head.length > 0.95;
+}
+
 function indexOf(data: Uint8Array, pattern: number[], from: number): number {
   outer: for (let i = from; i + pattern.length <= data.length; i++) {
     for (let j = 0; j < pattern.length; j++) if (data[i + j] !== pattern[j]) continue outer;

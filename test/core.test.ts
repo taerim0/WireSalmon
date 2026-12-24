@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import { flowStatus, flowTitle } from '../src/core/describe.ts';
 import { diagnose, problemOf } from '../src/core/diagnose.ts';
 import { statusField } from '../src/core/httpline.ts';
-import { CaptureReader } from '../src/core/reader.ts';
+import { CaptureError, CaptureReader } from '../src/core/reader.ts';
 import { buildTroubleSample, buildWebVisitSample, COURSE, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
 import { playback, realTime, shortName } from '../src/core/playback.ts';
 import { explainRow, packetProblem } from '../src/core/row.ts';
 import { decodeShare, encodeShare, flowCapture, ShareError } from '../src/core/share.ts';
 import { Session } from '../src/core/session.ts';
-import { httpConversation, pairExchanges, parseHttp, reassemble } from '../src/core/stream.ts';
+import { bodyMissing, httpConversation, isText, pairExchanges, parseHttp, reassemble } from '../src/core/stream.ts';
 import type { Flow } from '../src/core/types.ts';
 import { timing } from '../src/core/timing.ts';
 import { en } from '../src/i18n/en.ts';
 import { ko } from '../src/i18n/ko.ts';
+import { imageScale } from '../src/ui/exportFlow.ts';
 
 function load(bytes: Uint8Array, chunkSize = bytes.length, L = ko): Session {
   const reader = new CaptureReader();
@@ -789,6 +790,61 @@ assert.deepEqual(
   assert.equal(accepted.flows.length, 1);
   assert.deepEqual(toneAndTitle(accepted, accepted.flows[0]), [['ok', en.diag.connected[0]]]);
   assert.ok(!flowStatus(accepted.flows[0], en).some((c) => c.label === en.flow.reset));
+}
+
+{
+  // 머리말도 다 읽지 못하고 끝난 파일은 캡처 파일이 아니다
+  const endOf = (bytes: Uint8Array) => {
+    const reader = new CaptureReader();
+    for (const b of bytes) reader.push(Uint8Array.of(b));
+    reader.end();
+  };
+  const notCapture = (e: unknown) => e instanceof CaptureError && e.code === 'format';
+  const ng = new Uint8Array([0x0a, 0x0d, 0x0d, 0x0a, 28, 0, 0, 0, 0x4d, 0x3c, 0x2b, 0x1a, 1, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 28, 0, 0, 0]);
+  for (const size of [0, 1, 3, 4, 23]) assert.throws(() => endOf(sample.subarray(0, size)), notCapture, String(size));
+  for (const size of [4, 11, 12, 27]) assert.throws(() => endOf(ng.subarray(0, size)), notCapture, String(size));
+  // 패킷이 없어도 머리말이 온전하면 캡처 파일이다
+  endOf(sample.subarray(0, 24));
+  endOf(ng);
+}
+
+{
+  // 있어야 할 본문을 하나도 읽지 못한 것과, 본문이 원래 없는 것은 다르다
+  const replyOf = (head: string, stopped?: 'gap', method = 'GET') => parseHttp({ ...reassemble([{ offset: 0, no: 1, data: bytesOf(`HTTP/1.1 ${head}\r\n\r\n`) }], 0), stopped }, 'response', [method])[0];
+  assert.ok(bodyMissing(replyOf('200 OK\r\nContent-Length: 1000')));
+  assert.ok(bodyMissing(replyOf('200 OK\r\nTransfer-Encoding: chunked')));
+  assert.ok(bodyMissing(replyOf('200 OK', 'gap')));
+  assert.ok(!bodyMissing(replyOf('200 OK\r\nContent-Length: 0')));
+  assert.ok(!bodyMissing(replyOf('304 Not Modified')));
+  assert.ok(!bodyMissing(replyOf('200 OK\r\nContent-Length: 1000', undefined, 'HEAD')));
+  assert.ok(!bodyMissing(partial));
+  for (const L of [ko, en]) assert.equal(new Set([L.msg.facts(1, null, true), L.msg.facts(1, null, false), L.msg.facts(1, '1', false)]).size, 3);
+}
+
+{
+  // 종류 이름 속에 xml이나 text가 들어 있을 뿐인 문서는 내용을 보고 정한다
+  const zip = new Uint8Array([0x50, 0x4b, 3, 4, 20, 0, 6, 0, 8, 0, 0, 0, 33, 0, 0xdf, 0xa4, 0xd2, 0x6c, 0x5a, 1, 0, 0, 0x20, 5, 0, 0]);
+  const office = 'application/vnd.openxmlformats-officedocument';
+  for (const contentType of [`${office}.wordprocessingml.document`, `${office}.spreadsheetml.sheet`, 'application/vnd.oasis.opendocument.text']) {
+    assert.ok(!isText({ contentType, body: zip }), contentType);
+  }
+  // 글자라고 밝힌 종류는 내용과 상관없이 글자다
+  for (const contentType of ['text/html; charset=euc-kr', 'TEXT/plain', 'application/json', 'application/problem+json; charset=utf-8', 'application/xml', 'image/svg+xml', 'application/xhtml+xml', 'application/x-javascript', 'application/x-www-form-urlencoded']) {
+    assert.ok(isText({ contentType, body: zip }), contentType);
+  }
+  assert.ok(isText({ contentType: 'application/x-ndjson', body: bytesOf('{"a":1}\n') }));
+}
+
+// 그림은 한도 안에서 선명하게 그리되, 읽을 수 없게 줄이지는 않는다
+assert.deepEqual([500, 15000, 15001, 30000, 30001, 72000].map(imageScale), [2, 2, 1, 1, null, null]);
+
+{
+  // 하나일 때는 단수로 적는다
+  assert.equal(en.ui.exportFooter(1, 1), 'WireSalmon · 1 packet');
+  assert.equal(en.ui.exportFooter(20, 10), 'WireSalmon · first 10 of 20 packets');
+  const one = [en.packet.bytes(1), en.data.sent(1), en.data.sentKnown('web', 1, 'HTTP'), en.data.sentQuic(1), en.tcp.encryptedChunk(1), en.tcp.httpChunk(1)];
+  for (const said of one) assert.match(said, /^1 (more )?byte( |$)/);
+  assert.deepEqual([en.packet.bytes(0), en.data.sent(2)], ['0 bytes', '2 bytes of data']);
 }
 
 console.log('all checks passed');

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { encodeShare, flowCapture, SHARE_URL_LIMIT } from '../core/share.ts';
 import type { RawPacket } from '../core/reader.ts';
 import type { Flow, Packet } from '../core/types.ts';
-import { copyFlowImage, drawFlow, saveFlowImage } from './exportFlow.ts';
+import { copyFlowImage, drawFlow, ImageTooLong, saveFlowImage } from './exportFlow.ts';
 import { useMessages } from './locale.ts';
 
 /** 대화를 링크나 이미지로 내보낸다 */
@@ -15,39 +15,67 @@ export function ShareView({ flow, raws, names, limit }: { flow: Flow; raws: RawP
   );
 }
 
+/** 실시간 캡처에서 패킷이 계속 와도 링크를 이보다 자주 새로 만들지 않는다 (ms) */
+const REMAKE = 2000;
+
 /** 대화 하나를 담은 링크를 만들어 복사하게 해 준다 */
 function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
   const m = useMessages().share;
   const [headersOnly, setHeadersOnly] = useState(true);
-  const [made, setMade] = useState({ link: '', headersOnly: true, failed: false });
+  const [made, setMade] = useState({ link: '', headersOnly: true, count: 0, at: 0, failed: false });
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
 
-  useEffect(() => {
-    let current = true;
-    setCopy('idle');
-    encodeShare(flowCapture(flow.packets, raws, headersOnly), headersOnly).then((value) => {
-      if (!current) return;
+  /** 지금 만들고 있는 링크. 나중에 시작한 것만 화면에 반영한다. */
+  const making = useRef<{ headersOnly: boolean } | null>(null);
+  const count = raws.length;
+  const sameMode = made.headersOnly === headersOnly;
+  const fresh = sameMode && made.count === count;
+
+  async function make() {
+    const mine = { headersOnly };
+    making.current = mine;
+    let link = '';
+    try {
       const url = new URL(location.href);
-      url.hash = new URLSearchParams({ capture: value }).toString();
-      setMade({ link: url.href, headersOnly, failed: false });
-    }).catch(() => {
-      if (current) setMade({ link: '', headersOnly, failed: true });
-    });
-    return () => {
-      current = false;
-    };
-  }, [flow, headersOnly]);
+      url.hash = new URLSearchParams({ capture: await encodeShare(flowCapture(flow.packets, raws, headersOnly), headersOnly) }).toString();
+      link = url.href;
+    } catch {
+      // 빈 링크가 실패를 뜻한다
+    }
+    if (making.current === mine) {
+      making.current = null;
+      setMade({ link, headersOnly, count, at: performance.now(), failed: !link });
+    }
+    return link;
+  }
+
+  useEffect(() => {
+    // 만드는 중이면 끝난 뒤에(made가 바뀌면) 다시 본다
+    if (fresh || making.current?.headersOnly === headersOnly) return;
+    const wait = sameMode && made.count ? made.at + REMAKE - performance.now() : 0;
+    const timer = setTimeout(() => {
+      setCopy('idle');
+      void make();
+    }, Math.max(0, wait));
+    return () => clearTimeout(timer);
+  }, [headersOnly, count, made]);
 
   // 고른 방식의 링크가 만들어지기 전에는, 앞서 만든 다른 방식의 링크를 내주지 않는다
-  const link = made.headersOnly === headersOnly ? made.link : '';
-  const failed = made.headersOnly === headersOnly && made.failed;
+  const link = sameMode ? made.link : '';
+  const failed = sameMode && made.failed;
   const tooLong = link.length > SHARE_URL_LIMIT;
 
-  function copyLink() {
-    navigator.clipboard.writeText(link).then(
-      () => setCopy('done'),
-      () => setCopy('failed'),
-    );
+  async function copyLink() {
+    try {
+      // 그사이 패킷이 더 왔으면 새로 만들어서 복사한다
+      const latest = fresh ? link : await make();
+      // 만들지 못했거나 너무 길어졌으면 그 까닭이 화면에 나온다
+      if (!latest || latest.length > SHARE_URL_LIMIT) return;
+      await navigator.clipboard.writeText(latest);
+      setCopy('done');
+    } catch {
+      setCopy('failed');
+    }
   }
 
   return (
@@ -77,7 +105,7 @@ function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
         <>
           <div className="share-link">
             <input id="share-url" className="mono" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={m.url} />
-            <button className="btn primary" onClick={copyLink} disabled={!link}>
+            <button className="btn primary" onClick={() => void copyLink()} disabled={!link}>
               {copy === 'done' ? m.copied : m.copy}
             </button>
           </div>
@@ -87,6 +115,7 @@ function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
               {copy === 'failed' ? m.copyFailed : `${m.length(link.length)} ${m.trace}`}
             </p>
           )}
+          {link && !fresh && <p className="muted">{m.outdated(made.count)}</p>}
         </>
       )}
     </section>
@@ -98,14 +127,25 @@ function ImageCard({ flow, shown, names }: { flow: Flow; shown: Packet[]; names:
   const L = useMessages();
   const m = L.share;
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
+  const [problem, setProblem] = useState<'imageTooLong' | 'imageFailed' | null>(null);
   const draw = () => drawFlow(flow, shown, names, L);
   const name = `wiresalmon-${flow.id}-${flow.app.toLowerCase()}.png`;
+  async function saveImage() {
+    setProblem(null);
+    try {
+      await saveFlowImage(draw(), name);
+    } catch (e) {
+      setProblem(e instanceof ImageTooLong ? 'imageTooLong' : 'imageFailed');
+    }
+  }
   async function copyImage() {
+    setProblem(null);
     try {
       await copyFlowImage(draw());
       setCopy('done');
-    } catch {
+    } catch (e) {
       setCopy('failed');
+      if (e instanceof ImageTooLong) setProblem('imageTooLong');
     }
     setTimeout(() => setCopy('idle'), 2000);
   }
@@ -117,13 +157,18 @@ function ImageCard({ flow, shown, names }: { flow: Flow; shown: Packet[]; names:
       </div>
       <Preview flow={flow} shown={shown} names={names} />
       <div className="share-actions">
-        <button className="btn primary" onClick={() => void saveFlowImage(draw(), name)}>
+        <button className="btn primary" onClick={() => void saveImage()}>
           {L.ui.exportImage}
         </button>
         <button className="btn" onClick={() => void copyImage()}>
           {copy === 'done' ? L.ui.copied : copy === 'failed' ? L.ui.copyFailed : L.ui.copyImage}
         </button>
       </div>
+      {problem && (
+        <p className="msg-warn" role="alert">
+          {m[problem]}
+        </p>
+      )}
       <p className="muted">{m.imageHolds}</p>
     </section>
   );
@@ -144,7 +189,14 @@ function Preview({ flow, shown, names }: { flow: Flow; shown: Packet[]; names: M
     const draw = () => {
       width = el.clientWidth;
       if (!width) return;
-      const canvas = drawFlow(flow, packets, names, L, width);
+      let canvas: HTMLCanvasElement;
+      try {
+        canvas = drawFlow(flow, packets, names, L, width);
+      } catch {
+        // 설명 한 줄이 터무니없이 긴 패킷이 있어도 화면 전체가 멈추지 않게, 미리 보기만 비운다
+        el.replaceChildren();
+        return;
+      }
       canvas.style.width = `${width}px`;
       el.replaceChildren(canvas);
       el.dataset.cut = String(el.scrollHeight > el.clientHeight);
