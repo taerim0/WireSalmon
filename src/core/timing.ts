@@ -78,12 +78,12 @@ export function timing(flow: Flow): Timing {
     const answer = query < 0 ? -1 : first((p) => p.info?.dns?.response, query);
     if (answer >= 0) add('lookup', ms(packets[query], packets[answer]));
   } else if (flow.app === 'PING') {
-    const sent = new Map<number, Packet>();
+    const sent = new Map<string, Packet>();
     const trips: number[] = [];
     for (const p of packets) {
       const echo = p.info?.icmp;
-      if (echo?.echo === 'request') sent.set(echo.seq!, p);
-      else if (echo?.echo === 'reply' && sent.has(echo.seq!)) trips.push(ms(sent.get(echo.seq!)!, p));
+      if (echo?.echo === 'request') sent.set(echo.ping!, p);
+      else if (echo?.echo === 'reply' && sent.has(echo.ping!)) trips.push(ms(sent.get(echo.ping!)!, p));
     }
     if (trips.length) add('rtt', trips.reduce((a, b) => a + b, 0) / trips.length, { count: trips.length, min: Math.min(...trips), max: Math.max(...trips) });
   } else if (flow.app === 'ARP') {

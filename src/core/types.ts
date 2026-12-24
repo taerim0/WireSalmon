@@ -39,12 +39,15 @@ export type Stage = 'open' | 'data' | 'close';
 
 /** 진단과 시간 분해에 쓰는, 언어와 무관한 패킷 정보 */
 export interface PacketInfo {
-  dns?: { response: boolean; rcode: number; answers: number };
+  dns?: { id: number; response: boolean; rcode: number; answers: number };
   http?: { method?: string; path?: string; status?: number; reason?: string };
   tlsHello?: 'client' | 'server';
   tlsAlert?: { fatal: boolean; code: number };
-  /** aboutSeq: 오류 알림일 때, 그 알림이 가리키는 핑 요청의 순서 번호 */
-  icmp?: { type: number; code: number; v6: boolean; echo?: 'request' | 'reply'; seq?: number; aboutSeq?: number };
+  /**
+   * ping: 핑 요청과 응답을 짝짓는 "식별 번호:순서 번호". 순서 번호는 핑을 새로 실행하면 처음부터 다시 센다.
+   * aboutPing: 오류 알림일 때, 그 알림이 가리키는 핑 요청의 ping
+   */
+  icmp?: { type: number; code: number; v6: boolean; echo?: 'request' | 'reply'; ping?: string; aboutPing?: string };
   arp?: 'request' | 'reply';
   dhcp?: number;
 }

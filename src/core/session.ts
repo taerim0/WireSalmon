@@ -34,7 +34,8 @@ export class Session {
   private raws: RawPacket[] = [];
   /** DNS 답변으로 알아낸 주소 → 그 조회에 걸린 시간 */
   private lookups = new Map<string, NonNullable<Flow['lookup']> & { ts: number }>();
-  private queryTs = new Map<number, number>();
+  /** 아직 답이 오지 않은 DNS 질문(대화, 질문 번호, 이름) → 물은 시각 */
+  private queryTs = new Map<string, number>();
   private L: Messages;
   private dissect: ReturnType<typeof createDissector>;
 
@@ -74,8 +75,11 @@ export class Session {
 
     let flow = this.byKey.get(p.flowKey);
     const synOnly = p.tcp !== undefined && (p.tcp.flags & (SYN | ACK)) === SYN;
-    // 같은 포트 쌍을 다시 쓰는 새 연결
-    if (flow?.tcp && synOnly && (flow.tcp.rst || flow.tcp.fin.a || flow.tcp.fin.b)) flow = undefined;
+    // 같은 포트 쌍을 다시 쓰는 새 연결. 다만 Windows는 거부당해도 같은 순서 번호로 몇 번 더 요청하는데, 이것은 같은 시도다.
+    if (flow?.tcp && synOnly && (flow.tcp.rst || flow.tcp.fin.a || flow.tcp.fin.b)) {
+      const side = p.src === flow.a.addr && p.srcPort === flow.a.port ? 'a' : 'b';
+      if (!flow.tcp.syn || flow.tcp.synAck || flow.tcp.isn[side] !== p.tcp!.seq) flow = undefined;
+    }
     if (!flow) {
       flow = this.createFlow(p);
       this.byKey.set(p.flowKey, flow);
@@ -83,7 +87,9 @@ export class Session {
     }
 
     p.flowId = flow.id;
-    p.fromA = p.fromClient ?? (p.src === flow.a.addr && p.srcPort === flow.a.port);
+    // 오류 알림에는 포트가 없어 주소만 본다. 양쪽 주소가 같으면, 문제가 된 패킷을 받은 쪽이 알림을 보낸 것이다.
+    const port = !p.about ? p.srcPort : flow.a.addr === flow.b.addr ? p.about.dstPort : flow.a.port;
+    p.fromA = p.fromClient ?? (p.src === flow.a.addr && port === flow.a.port);
     flow.packets.push(p);
     flow.bytes += p.origLen;
     flow.lastTs = p.ts;
@@ -95,10 +101,13 @@ export class Session {
       this.tcpStep(flow, p);
     }
     if (p.info?.dns) {
+      const question = `${flow.id}|${p.info.dns.id}|${p.host?.toLowerCase()}`;
       if (!p.info.dns.response) {
-        if (!this.queryTs.has(flow.id)) this.queryTs.set(flow.id, p.ts);
+        // 같은 번호로 다시 물었으면 처음 물은 때부터 잰다. mDNS는 번호가 늘 0이라 다시 물은 것인지 알 수 없어 마지막 질문을 따른다.
+        if (p.proto === 'mDNS' || !this.queryTs.has(question)) this.queryTs.set(question, p.ts);
       } else {
-        const asked = this.queryTs.get(flow.id);
+        const asked = this.queryTs.get(question);
+        this.queryTs.delete(question);
         if (asked !== undefined) for (const [ip, name] of p.names ?? []) this.lookups.set(ip, { name, ms: (p.ts - asked) * 1000, flowId: flow.id, ts: p.ts });
       }
     }
@@ -178,11 +187,14 @@ export class Session {
     } else if (t.flags & SYN) {
       p.stage = 'open';
       if (t.flags & ACK) {
+        // 거부된 뒤 다시 보낸 요청이 받아들여졌다
+        if ((flow.packets.at(-2)?.tcp?.flags ?? 0) & SYN) s.rst = false;
         s.synAck = true;
         p.summary = m.synAck;
       } else {
-        p.summary = s.syn ? m.synRetry : m.syn;
-        if (s.syn) p.resent = true;
+        p.summary = s.rst ? m.synAgain : s.syn ? m.synRetry : m.syn;
+        // 거부된 요청은 도착해서 답을 받은 것이라, 사라져서 다시 보낸 것과 구별한다
+        if (s.syn && !s.rst) p.resent = true;
         s.syn = true;
         s.synFromA = p.fromA;
       }

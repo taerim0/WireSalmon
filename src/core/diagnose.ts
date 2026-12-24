@@ -1,7 +1,7 @@
 import type { Messages } from '../i18n/index.ts';
 import { endpointName } from './describe.ts';
 import { timing } from './timing.ts';
-import type { Flow } from './types.ts';
+import type { Flow, Packet } from './types.ts';
 
 export type Tone = 'ok' | 'info' | 'warn' | 'bad';
 
@@ -23,6 +23,9 @@ const WAIT_DNS = 2;
 const WAIT_PING = 2;
 const WAIT_ARP = 1;
 const WAIT_DHCP = 3;
+
+/** "조각내야 지나갈 수 있다"는 알림. 도달 불가와 종류 번호가 같지만, 크기를 줄여 다시 보내라는 뜻이다. */
+const isTooBig = (p: Packet) => p.info?.icmp?.v6 === false && p.info.icmp.type === 3 && p.info.icmp.code === 4;
 
 /** 대화 종류별 진단 */
 function inspect(flow: Flow, names: Map<string, string>, L: Messages, now: number): Finding[] {
@@ -59,7 +62,9 @@ function inspect(flow: Flow, names: Map<string, string>, L: Messages, now: numbe
     const s = flow.tcp;
     // 연결 요청은 대개 a가 보내지만, 캡처가 중간부터 시작되면 b가 보낸 것만 있을 수도 있다
     const syns = packets.filter((p) => p.tcp && (p.tcp.flags & (SYN | ACK)) === SYN);
-    const rstAt = packets.findIndex((p) => p.tcp && p.tcp.flags & RST);
+    // 거부된 뒤 다시 보낸 요청이 받아들여졌으면, 그 앞의 RST는 이 연결을 끊은 것이 아니다
+    const accepted = s.synAck ? packets.indexOf(syns.at(-1)!) : -1;
+    const rstAt = packets.findIndex((p, i) => i > accepted && p.tcp && p.tcp.flags & RST);
     if (s.syn && !s.synAck && syns.length) {
       if (rstAt >= 0 && packets[rstAt].fromA !== syns[0].fromA) add('bad', m.refused(packets[rstAt].srcPort ?? 0));
       else if (syns.length > 1 || now - syns[0].ts > WAIT_TCP) add('bad', m.noAnswer(syns.length));
@@ -103,11 +108,11 @@ function inspect(flow: Flow, names: Map<string, string>, L: Messages, now: numbe
   }
 
   if (flow.app === 'PING') {
-    const replied = new Set(packets.filter((p) => p.info?.icmp?.echo === 'reply').map((p) => p.info!.icmp!.seq));
+    const replied = new Set(packets.filter((p) => p.info?.icmp?.echo === 'reply').map((p) => p.info!.icmp!.ping));
     const requests = packets.filter((p) => p.info?.icmp?.echo === 'request');
     // 라우터가 "수명이 다했다"고 알려 준 요청은 답을 받은 것이다 (traceroute)
-    const noticed = new Set(packets.map((p) => p.info?.icmp?.aboutSeq).filter((seq): seq is number => seq !== undefined));
-    const lost = requests.filter((p) => !replied.has(p.info!.icmp!.seq) && !noticed.has(p.info!.icmp!.seq!) && now - p.ts > WAIT_PING).length;
+    const noticed = new Set(packets.map((p) => p.info?.icmp?.aboutPing).filter((ping) => ping !== undefined));
+    const lost = requests.filter((p) => !replied.has(p.info!.icmp!.ping) && !noticed.has(p.info!.icmp!.ping!) && now - p.ts > WAIT_PING).length;
     if (requests.length === 0) return out;
     if (lost === requests.length) add('bad', m.pingNoReply(lost));
     else if (lost) add('warn', m.pingLoss(lost, requests.length));
@@ -118,10 +123,11 @@ function inspect(flow: Flow, names: Map<string, string>, L: Messages, now: numbe
 
   if (flow.app === 'ICMP' || flow.app === 'ICMPv6') {
     const types = new Set(packets.map((p) => (p.info?.icmp ? `${p.info.icmp.v6 ? 6 : 4}:${p.info.icmp.type}` : '')));
-    const unreachable = packets.filter((p) => p.info?.icmp && p.info.icmp.type === (p.info.icmp.v6 ? 1 : 3));
+    const unreachable = packets.filter((p) => p.info?.icmp && p.info.icmp.type === (p.info.icmp.v6 ? 1 : 3) && !isTooBig(p));
     // "그 포트에는 아무도 없다"는 목적지 컴퓨터가 직접 보내는 답이라 경로 문제와 구별한다
     const portOnly = unreachable.every((p) => p.info!.icmp!.code === (p.info!.icmp!.v6 ? 4 : 3));
     if (unreachable.length) add(portOnly ? 'info' : 'warn', portOnly ? m.portUnreachable : m.unreachable);
+    if (packets.some(isTooBig)) add('info', m.tooBig);
     if (types.has('4:11') || types.has('6:3')) add('info', m.ttlExpired);
     return out;
   }
@@ -153,10 +159,11 @@ export function diagnose(flow: Flow, names: Map<string, string>, L: Messages, no
   if (flow.app === 'ICMP' || flow.app === 'ICMPv6') return out;
   // 이 대화의 패킷 때문에 돌아온 ICMP 오류 알림
   const notices = flow.packets.filter((p) => p.info?.icmp && !p.info.icmp.echo && !p.info.icmp.v6);
-  const unreachable = notices.filter((p) => p.info!.icmp!.type === 3);
+  const unreachable = notices.filter((p) => p.info!.icmp!.type === 3 && !isTooBig(p));
   const portOnly = unreachable.every((p) => p.info!.icmp!.code === 3);
   const [title, detail] = portOnly ? L.diag.portUnreachable : L.diag.unreachable;
   if (unreachable.length) out.push({ tone: portOnly ? 'info' : 'warn', title, detail });
+  if (notices.some(isTooBig)) out.push({ tone: 'info', title: L.diag.tooBig[0], detail: L.diag.tooBig[1] });
   if (notices.some((p) => p.info!.icmp!.type === 11)) out.push({ tone: 'info', title: L.diag.ttlExpired[0], detail: L.diag.ttlExpired[1] });
   return out;
 }

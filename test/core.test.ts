@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { flowStatus, flowTitle } from '../src/core/describe.ts';
 import { diagnose, problemOf } from '../src/core/diagnose.ts';
+import { statusField } from '../src/core/httpline.ts';
 import { CaptureReader } from '../src/core/reader.ts';
 import { buildTroubleSample, buildWebVisitSample, COURSE, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
 import { playback, realTime, shortName } from '../src/core/playback.ts';
@@ -640,5 +641,154 @@ const fragment = (offsetAndMore: number) => [58, 0, ...be16(offsetAndMore), 0, 0
 const pieces = loadFrames([ip6Frame(1, 2, 44, [...fragment(1), ...echo(128)]), ip6Frame(1, 2, 44, [...fragment(185 << 3), ...echo(128)])]).packets;
 assert.deepEqual(pieces.map((p) => [p.proto, p.info?.icmp?.type]), [['ICMPv6', 128], ['IPv6', undefined]]);
 assert.equal(pieces[1].summary, en.ip.laterFragment);
+
+const udpOf = (sp: number, dp: number, body: number[]) => [...be(sp), ...be(dp), ...be(8 + body.length), 0, 0, ...body];
+const nameOf = (name: string) => [...name.split('.').flatMap((part) => [part.length, ...bytesOf(part)]), 0];
+/** 주소(A)를 묻는 질문. answer가 있으면 그에 대한 답 */
+const dnsOf = (id: number, question: string | null, answer?: [string, string]) => [
+  ...be(id), answer ? 0x84 : 0, 0, ...be(question === null ? 0 : 1), ...be(answer ? 1 : 0), 0, 0, 0, 0,
+  ...(question === null ? [] : [...nameOf(question), 0, 1, 0, 1]),
+  ...(answer ? [...nameOf(answer[0]), 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, ...addr(answer[1])] : []),
+];
+const sessionOf = (list: [number, number[]][], L = en) => {
+  const s = new Session(L);
+  for (const [ts, ip] of list) s.add(raw(ts, ip));
+  return s;
+};
+const toneAndTitle = (s: Session, f: Flow, now = s.lastTs) => diagnose(f, s.names, en, now).map((d) => [d.tone, d.title]);
+
+{
+  // 같은 포트로 여러 번 조회해도 조회 시간은 그 답을 부른 질문부터 잰다
+  const lookupMs = (port: number, list: [number, 'ask' | 'answer', number, string][]) => {
+    const last = list.at(-1)![0];
+    const s = sessionOf([
+      ...list.map(([ts, kind, id, name]): [number, number[]] => [
+        ts,
+        kind === 'ask' ? ipv4Of(me, router, 17, udpOf(port, port === 5353 ? port : 53, dnsOf(id, name))) : ipv4Of(router, me, 17, udpOf(port === 5353 ? port : 53, port, dnsOf(id, port === 5353 ? null : name, [name, server]))),
+      ]),
+      [last + 0.01, ipv4Of(me, server, 6, tcpOf(50010, 443, 1, 0, 0x02))],
+    ]);
+    assert.equal(s.flows.length, 2);
+    return phase(s.flows[1], 'dns');
+  };
+  assert.equal(lookupMs(50002, [[0, 'ask', 1, 'a.example'], [60, 'ask', 2, 'b.example'], [60.02, 'answer', 2, 'b.example']]), 20);
+  // 번호를 다시 써도 이미 답을 받은 질문과는 섞이지 않는다
+  assert.equal(lookupMs(50002, [[0, 'ask', 1, 'a.example'], [0.03, 'answer', 1, 'a.example'], [60, 'ask', 1, 'a.example'], [60.02, 'answer', 1, 'a.example']]), 20);
+  // mDNS는 번호가 늘 0이고 같은 이름을 되풀이해 묻는다
+  assert.equal(lookupMs(5353, [[0, 'ask', 0, 'a.local'], [60, 'ask', 0, 'a.local'], [60.01, 'ask', 0, 'b.local'], [60.02, 'answer', 0, 'a.local']]), 20);
+  // 답이 없어 같은 질문을 다시 보냈다면 처음 물은 때부터 잰다
+  assert.equal(lookupMs(50002, [[0, 'ask', 1, 'a.example'], [1, 'ask', 1, 'a.example'], [1.02, 'answer', 1, 'a.example']]), 1020);
+}
+
+{
+  // 핑을 새로 실행하면 순서 번호가 다시 1부터 시작한다: 앞선 실행의 응답이 나중의 무응답을 가리지 않는다
+  const echoOf = (type: number, id: number, seq: number) => [type, 0, 0, 0, ...be(id), ...be(seq)];
+  const runs: [number, number[]][] = [
+    [0, ipv4Of(me, server, 1, echoOf(8, 7, 1))],
+    [0.02, ipv4Of(server, me, 1, echoOf(0, 7, 1))],
+    [10, ipv4Of(me, server, 1, echoOf(8, 8, 1))],
+  ];
+  const lostLater = sessionOf(runs);
+  assert.deepEqual(toneAndTitle(lostLater, lostLater.flows[0], 20), [['warn', en.diag.pingLoss(1, 2)[0]]]);
+  // 라우터의 알림도 그 알림이 가리키는 실행의 요청에만 해당한다
+  const expired = ipv4Of(router, me, 1, [11, 0, 0, 0, 0, 0, 0, 0, ...ipv4Of(me, server, 1, echoOf(8, 7, 1))]);
+  const noticedFirst = sessionOf([runs[0], [0.02, expired], runs[2]]);
+  assert.equal(toneAndTitle(noticedFirst, noticedFirst.flows[0], 20)[0][1], en.diag.pingLoss(1, 2)[0]);
+  // 왕복 시간도 같은 실행의 요청과 응답으로만 잰다
+  const lateReply = sessionOf([...runs, [10.03, ipv4Of(server, me, 1, echoOf(0, 7, 1))]]);
+  assert.deepEqual(timing(lateReply.flows[0]).phases.map((p) => [p.kind, Math.round(p.max!)]), [['rtt', 10030]]);
+}
+
+{
+  // 대화를 시작한 쪽이 보낸 알림은 시작한 쪽에서 나간다
+  const reply = ipv4Of(router, me, 17, udpOf(53, 50003, dnsOf(1, 'a.example', ['a.example', server])));
+  const refusing = sessionOf([
+    [0, ipv4Of(me, router, 17, udpOf(50003, 53, dnsOf(1, 'a.example')))],
+    [6, reply],
+    [6.001, ipv4Of(me, router, 1, [3, 3, 0, 0, 0, 0, 0, 0, ...reply])],
+  ]);
+  assert.deepEqual(refusing.packets.map((p) => [p.flowId, p.fromA]), [[1, true], [1, false], [1, true]]);
+  assert.ok(!cellsOf(refusing, 3)[1].help!.includes(en.row.between));
+
+  // 한 컴퓨터 안의 대화는 주소가 같아서, 알림을 보낸 쪽을 포트로 가린다
+  const asking = ipv4Of('127.0.0.1', '127.0.0.1', 17, udpOf(50004, 9999, [1]));
+  const inside = sessionOf([[0, asking], [0.001, ipv4Of('127.0.0.1', '127.0.0.1', 1, [3, 3, 0, 0, 0, 0, 0, 0, ...asking])]]);
+  assert.deepEqual(inside.packets.map((p) => [p.flowId, p.fromA]), [[1, true], [1, false]]);
+}
+
+/** 요청과 응답을 한 패킷씩 담은 TCP 대화 */
+const httpTalk = (up: string, down: string) => {
+  const s = sessionOf([
+    [0, ipv4Of(me, server, 6, tcpOf(50005, 80, 0, 0, 0x02))],
+    [0.01, ipv4Of(server, me, 6, tcpOf(80, 50005, 0, 1, 0x12))],
+    [0.02, ipv4Of(me, server, 6, [...tcpOf(50005, 80, 1, 1, 0x18), ...bytesOf(up)])],
+    [0.03, ipv4Of(server, me, 6, [...tcpOf(80, 50005, 1, 1 + up.length, 0x18), ...bytesOf(down)])],
+  ]);
+  return httpConversation(s.flows[0]).exchanges.map((x) => [x.request?.path, x.interim.map((r) => r.status), x.response?.status, x.response?.state, x.response?.body.length]);
+};
+
+// 101은 최종 응답이고, 그 뒤에 오가는 것은 HTTP로 읽지 않는다
+assert.deepEqual(
+  httpTalk('GET /chat HTTP/1.1\r\nUpgrade: websocket\r\n\r\nGET /inside HTTP/1.1\r\n\r\n', 'HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\nHTTP/1.1 200 OK\r\n\r\n'),
+  [['/chat', [100], 101, 'complete', 0]],
+);
+for (const L of [ko, en]) {
+  assert.notEqual(statusField(L.http, '101', '').help, statusField(L.http, '100', '').help);
+  assert.ok(statusField(L.http, '101', '').help);
+}
+
+// CONNECT가 성공하면 그 뒤는 터널 안의 데이터이지 본문이 아니다
+assert.deepEqual(httpTalk('CONNECT a.example:443 HTTP/1.1\r\n\r\nGET /inside HTTP/1.1\r\n\r\n', 'HTTP/1.1 200 Connection established\r\n\r\n\x16\x03\x03'), [['a.example:443', [], 200, 'complete', 0]]);
+// 거절되면 터널이 없으므로 본문도 다음 요청도 그대로 읽는다
+assert.deepEqual(
+  httpTalk('CONNECT a.example:443 HTTP/1.1\r\n\r\nCONNECT a.example:443 HTTP/1.1\r\n\r\n', 'HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 2\r\n\r\nnoHTTP/1.1 200 OK\r\n\r\n\x16\x03'),
+  [['a.example:443', [], 407, 'complete', 2], ['a.example:443', [], 200, 'complete', 0]],
+);
+
+{
+  // 크기를 줄여 달라는 알림은 도달하지 못했다는 경고가 아니다
+  const sent = ipv4Of(me, server, 6, tcpOf(50006, 443, 1, 0, 0x02));
+  const noticeOf = (code: number, about: number[]) => ipv4Of(router, me, 1, [3, code, 0, 0, 0, 0, 5, 120, ...about]);
+  for (const about of [sent, []]) {
+    const list = (codes: number[]) => {
+      const s = sessionOf(codes.map((code, i) => [i / 100, noticeOf(code, about)]));
+      assert.equal(s.flows.length, 1);
+      return toneAndTitle(s, s.flows[0]);
+    };
+    assert.deepEqual(list([4]), [['info', en.diag.tooBig[0]]]);
+    assert.deepEqual(list([4, 3]), [['info', en.diag.portUnreachable[0]], ['info', en.diag.tooBig[0]]]);
+    assert.deepEqual(list([4, 1]), [['warn', en.diag.unreachable[0]], ['info', en.diag.tooBig[0]]]);
+  }
+}
+
+{
+  // 질문 없이 온 mDNS 답은 답에 적힌 이름으로 부른다
+  const announced = sessionOf([[0, ipv4Of(server, '224.0.0.251', 17, udpOf(5353, 5353, dnsOf(0, null, ['printer.local', server])))]]);
+  assert.equal(announced.packets[0].summary, en.dns.resolved('printer.local', server, 0));
+  assert.match(announced.packets[0].layers.at(-1)!.brief, /printer\.local/);
+  assert.equal(flowTitle(announced.flows[0], announced.names, en), en.flow.lookup('printer.local'));
+  // 다른 종류의 답이 먼저 와도 주소는 그 주소의 이름과 함께 말한다
+  const service = [...nameOf('_ipp.local'), 0, 12, 0, 1, 0, 0, 0, 60, ...be(nameOf('my.local').length), ...nameOf('my.local')];
+  const both = dnsOf(0, null, ['printer.local', server]);
+  const mixed = sessionOf([[0, ipv4Of(server, '224.0.0.251', 17, udpOf(5353, 5353, [...both.slice(0, 6), 0, 2, ...both.slice(8, 12), ...service, ...both.slice(12)]))]]);
+  assert.equal(mixed.packets[0].summary, en.dns.resolved('printer.local', server, 0));
+}
+
+{
+  // 거부된 뒤 같은 순서 번호로 다시 보낸 연결 요청은 같은 시도이고, 다른 번호면 새 대화다
+  const synOf = (seq: number) => ipv4Of(me, server, 6, tcpOf(50007, 8081, seq, 0, 0x02));
+  const rstOf = (seq: number) => ipv4Of(server, me, 6, tcpOf(8081, 50007, 0, seq + 1, 0x14));
+  const refused = sessionOf([[0, synOf(5)], [0.001, rstOf(5)], [0.5, synOf(5)], [0.501, rstOf(5)], [1, synOf(5)], [1.001, rstOf(5)], [2, synOf(900)], [2.001, rstOf(900)]]);
+  assert.deepEqual(refused.flows.map((f) => f.packets.length), [6, 2]);
+  for (const f of refused.flows) assert.deepEqual(toneAndTitle(refused, f), [['bad', en.diag.refused(8081)[0]]]);
+  assert.deepEqual(refused.packets.slice(0, 4).map((p) => p.summary), [en.tcp.syn, en.tcp.rstRefused, en.tcp.synAgain, en.tcp.rstRefused]);
+  // 앞의 요청은 거부라는 답을 받았으니 사라진 것이 아니다
+  assert.ok(playback(refused.flows[0]).trips.every((t) => t.fate === 'arrived'));
+  // 다시 보낸 요청이 받아들여지면 정상 연결이다
+  const accepted = sessionOf([[0, synOf(5)], [0.001, rstOf(5)], [0.5, synOf(5)], [0.501, ipv4Of(server, me, 6, tcpOf(8081, 50007, 70, 6, 0x12))], [0.502, ipv4Of(me, server, 6, tcpOf(50007, 8081, 6, 71, 0x10))]]);
+  assert.equal(accepted.flows.length, 1);
+  assert.deepEqual(toneAndTitle(accepted, accepted.flows[0]), [['ok', en.diag.connected[0]]]);
+  assert.ok(!flowStatus(accepted.flows[0], en).some((c) => c.label === en.flow.reset));
+}
 
 console.log('all checks passed');

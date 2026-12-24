@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { headerHelp, headerLines, requestFields, STATUS_LINE, statusField } from '../core/httpline.ts';
-import { httpConversation, type HttpMessage } from '../core/stream.ts';
+import { httpConversation, isInterim, type HttpMessage } from '../core/stream.ts';
 import type { Field, Flow } from '../core/types.ts';
 import type { Messages } from '../i18n/index.ts';
 import { useMessages } from './locale.ts';
@@ -122,7 +122,7 @@ export function HttpMessages(props: { flow: Flow; selected: number | null; onSel
   const root = useRef<HTMLDivElement>(null);
 
   const exchange = exchanges[at];
-  const name = (msg: HttpMessage) => (msg.kind === 'request' ? m.request : msg.status !== undefined && msg.status < 200 ? m.interim : m.response);
+  const name = (msg: HttpMessage) => (msg.kind === 'request' ? m.request : isInterim(msg.status) ? m.interim : m.response);
   const messages = [exchange.request, ...exchange.interim, exchange.response].filter((msg) => msg !== undefined).map((msg) => ({ msg, lines: linesOf(msg, name(msg), L) }));
   const all = messages.flatMap(({ lines }) => lines);
   const current = Math.min(lineNo, all.length - 1);

@@ -223,6 +223,7 @@ export const en: Messages = {
     relativeHelp: 'Not written in the packet: WireSalmon worked it out. The real numbers start at a large value and are hard to read, so these count from 0 at the first packet of the conversation.',
     syn: '① Connection request (SYN) — "can we talk?"',
     synRetry: '① Connection request sent again (SYN) — no answer, retrying',
+    synAgain: '① Connection request sent again (SYN) — refused, but trying once more',
     synAck: '② Connection accepted (SYN+ACK) — "sure, I\'m ready too"',
     established: '③ Connection confirmed (ACK) — "got it, let\'s start"',
     ackOnly: 'Acknowledgement (ACK) — "received"',
@@ -406,6 +407,7 @@ export const en: Messages = {
     statusLabel: 'Status code',
     statusHelp: {
       '1': 'An interim response: not finished yet, moving on to the next step.',
+      '101': 'The server agreed to use this connection for something other than HTTP from now on, such as WebSocket. The data that follows is not HTTP.',
       '2': 'The server handled the request without trouble. Everything starting with 2 is a success.',
       '3': 'What you want is at another address, or the copy you saved earlier is still good.',
       '4': 'Something about the request was wrong, so it was turned down. You see it for a mistyped address or when a login is needed.',
@@ -574,6 +576,7 @@ export const en: Messages = {
     pingLoss: (lost, total) => [`${lost} of ${total} pings got no reply`, 'The connection is unstable. Packets are being lost on the way.'],
     unreachable: ['A "destination unreachable" notice was sent', 'A device on the way, or the destination itself, reported that the packet cannot be delivered. The address may be wrong, there may be no route, or a firewall may be blocking it.'],
     portUnreachable: ['A "nothing is listening on that port" notice was sent', 'The packet reached the destination computer, but no program had that port open. This notice also goes out for packets that arrive late, after a program has finished, so it is usually not a problem.'],
+    tooBig: ['A "packet too big, send smaller ones" notice was sent', 'Part of the way cannot carry packets this large, and the device just before it said so. Once the sender resends in smaller packets, the conversation carries on. This is common with a VPN and usually not a problem.'],
     ttlExpired: ['A "ran out of hops" notice came back', 'This is normal when a route-tracing tool (traceroute) is running. Otherwise the packet may be going round in a loop.'],
     arpOk: ['The MAC address was found', 'The question got its answer.'],
     arpNoReply: (ip) => [
