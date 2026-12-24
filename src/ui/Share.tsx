@@ -6,10 +6,10 @@ import { copyFlowImage, drawFlow, ImageTooLong, saveFlowImage } from './exportFl
 import { useMessages } from './locale.ts';
 
 /** 대화를 링크나 이미지로 내보낸다 */
-export function ShareView({ flow, raws, names, limit }: { flow: Flow; raws: RawPacket[]; names: Map<string, string>; limit: number }) {
+export function ShareView({ flow, raws, names, limit, live }: { flow: Flow; raws: RawPacket[]; names: Map<string, string>; limit: number; live: boolean }) {
   return (
     <div className="share-view">
-      <LinkCard flow={flow} raws={raws} />
+      <LinkCard flow={flow} raws={raws} live={live} />
       <ImageCard flow={flow} shown={flow.packets.slice(0, limit)} names={names} />
     </div>
   );
@@ -19,7 +19,7 @@ export function ShareView({ flow, raws, names, limit }: { flow: Flow; raws: RawP
 const REMAKE = 2000;
 
 /** 대화 하나를 담은 링크를 만들어 복사하게 해 준다 */
-function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
+function LinkCard({ flow, raws, live }: { flow: Flow; raws: RawPacket[]; live: boolean }) {
   const m = useMessages().share;
   const [headersOnly, setHeadersOnly] = useState(true);
   const [made, setMade] = useState({ link: '', headersOnly: true, count: 0, at: 0, failed: false });
@@ -115,7 +115,12 @@ function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
               {copy === 'failed' ? m.copyFailed : `${m.length(link.length)} ${m.trace}`}
             </p>
           )}
-          {link && !fresh && <p className="muted">{m.outdated(made.count)}</p>}
+          {/* 캡처하는 동안에는 링크를 새로 만들 때마다 나왔다 사라지므로, 카드 높이가 바뀌지 않게 자리를 남겨 둔다 */}
+          {link && (live || !fresh) && (
+            <p className="muted" style={{ visibility: fresh ? 'hidden' : undefined }}>
+              {m.outdated(made.count)}
+            </p>
+          )}
         </>
       )}
     </section>

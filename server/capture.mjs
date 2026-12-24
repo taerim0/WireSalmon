@@ -9,6 +9,8 @@ import { WebSocketServer } from 'ws';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const LOCAL_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const HIGH_WATER = 4 * 1024 * 1024;
+/** dumpcap은 패킷을 모았다가 넘긴다(재 보니 길게는 0.3초 가까이). 멈추라고 하면 이만큼 기다려 남은 것까지 받는다 (ms) */
+const LAST_PACKETS = 500;
 
 function findDumpcap() {
   const candidates =
@@ -84,12 +86,12 @@ export function attachCapture(httpServer, middlewares) {
       socket.destroy();
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws) => startCapture(ws, iface));
+    wss.handleUpgrade(req, socket, head, (ws) => relay(ws, spawn(findDumpcap(), ['-i', iface, '-w', '-', '-q'], { windowsHide: true })));
   });
 }
 
-function startCapture(ws, iface) {
-  const child = spawn(findDumpcap(), ['-i', iface, '-w', '-', '-q'], { windowsHide: true });
+/** dumpcap의 출력을 브라우저에 전하고, 브라우저가 멈추라고 하거나 떠나면 dumpcap을 끝낸다 */
+export function relay(ws, child) {
   let stderr = '';
 
   child.stdout.on('data', (chunk) => {
@@ -121,6 +123,8 @@ function startCapture(ws, iface) {
       ws.close();
     }
   });
+  // 브라우저가 보내는 말은 멈추라는 것뿐이다
+  ws.once('message', () => setTimeout(() => child.kill(), LAST_PACKETS));
   ws.on('close', () => child.kill());
   ws.on('error', () => child.kill());
 }
