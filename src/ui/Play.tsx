@@ -5,10 +5,18 @@ import type { Flow, Packet } from '../core/types.ts';
 import type { Messages } from '../i18n/index.ts';
 import { useMessages } from './locale.ts';
 
-/** 가장 빠르게 재생할 때 패킷 하나가 건너가는 데 걸리는 시간 (ms) */
-const CROSSING = 900;
-/** 느린 것부터. 예시 캡처의 IP 주소 할당 대화에서 750배, 500배, 200배 느리게가 되는 비율이다. */
-const SPEEDS = [200 / 750, 200 / 500, 1];
+/** 실제보다 몇 배 느리게 재생할지. 첫 번째가 기본이다. */
+const SLOWER = [600, 400, 200];
+/** 기본 빠르기에서 패킷 하나가 건너가는 시간이 이 범위(ms)를 벗어나면 지켜볼 수 없으므로, 그 대화만 COMFORT에 맞춘 배율을 쓴다 */
+const WATCHABLE = [500, 10000];
+const COMFORT = 3000;
+
+function speedsFor(oneWay: number): number[] {
+  const crossing = oneWay * SLOWER[0];
+  if (crossing >= WATCHABLE[0] && crossing <= WATCHABLE[1]) return SLOWER;
+  return SLOWER.map((slower) => (slower * COMFORT) / crossing);
+}
+
 /** 동시에 날아가는 패킷이 겹치지 않게 나누는 줄. 높이는 style.css의 .play-air와 맞춘다. */
 const LANES = 6;
 /** rem */
@@ -39,7 +47,9 @@ export function PlayView({ flow, names, limit, start, meRight }: { flow: Flow; n
   // 똑같은 시각에 떠난 패킷들은 재생 위치로 구별할 수 없어서, 직접 고른 것은 따로 기억한다
   // 언어를 바꾸면 패킷 객체가 새로 만들어지므로 번호로 기억한다
   const [picked, setPicked] = useState<number | null>(start?.no ?? null);
-  const [speed, setSpeed] = useState(SPEEDS[0]);
+  const speeds = speedsFor(play.oneWay);
+  const [speed, setSpeed] = useState(0);
+  const slower = speeds[speed];
   const [playing, setPlaying] = useState(false);
 
   const ended = at >= play.length;
@@ -48,13 +58,13 @@ export function PlayView({ flow, names, limit, start, meRight }: { flow: Flow; n
     let last = performance.now();
     let frame = requestAnimationFrame(function step(now) {
       // 다른 탭에 갔다 오면 멈췄던 자리에서 이어 간다
-      const by = (Math.min(100, Math.max(0, now - last)) * speed * play.oneWay) / CROSSING;
+      const by = Math.min(100, Math.max(0, now - last)) / slower;
       last = now;
       setAt((was) => Math.min(play.length, was + by));
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [playing, speed, play]);
+  }, [playing, slower, play]);
   useEffect(() => {
     if (ended) setPlaying(false);
   }, [ended]);
@@ -134,9 +144,9 @@ export function PlayView({ flow, names, limit, start, meRight }: { flow: Flow; n
             {L.ui.nextPacket}
           </button>
           <span className="play-speeds" role="group" aria-label={m.speed}>
-            {SPEEDS.map((s) => (
-              <button key={s} onClick={() => setSpeed(s)} aria-pressed={s === speed}>
-                {pace(CROSSING / play.oneWay / s, L)}
+            {speeds.map((s, i) => (
+              <button key={i} onClick={() => setSpeed(i)} aria-pressed={i === speed}>
+                {pace(s, L)}
               </button>
             ))}
           </span>
