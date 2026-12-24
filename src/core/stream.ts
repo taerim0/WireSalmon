@@ -81,7 +81,7 @@ export interface HttpMessage {
    * until-close: 길이를 알리지 않아 연결이 닫힐 때까지를 본문으로 봄
    */
   state: 'complete' | 'cut' | 'until-close';
-  /** 본문이 일부만 있는 까닭. end는 캡처가 거기서 끝났다는 뜻이다. */
+  /** 본문이 일부만 있는 까닭. end는 캡처가 거기서 끝났다는 뜻이다. until-close는 잇다가 멈췄을 때만 있다. */
   cutBy?: 'gap' | 'short' | 'limit' | 'end';
   chunked: boolean;
   /** Content-Encoding (gzip 등). 있으면 본문을 풀지 않는다. */
@@ -115,10 +115,13 @@ function dechunk(data: Uint8Array, from: number): { body: Uint8Array; end: numbe
     const size = parseInt(digits, 16);
     const start = lineEnd + 2;
     if (size === 0) {
-      // 마지막 조각 뒤에는 빈 줄(또는 덧붙인 헤더)이 온다
-      const tail = indexOf(data, CRLF, start);
-      o = tail < 0 ? data.length : tail + 2;
-      complete = tail >= 0;
+      // 마지막 조각 뒤에는 덧붙인 헤더(없을 수도 있다)가 오고 빈 줄로 끝난다
+      let at = start;
+      for (let next = indexOf(data, CRLF, at); next >= 0 && !complete; next = indexOf(data, CRLF, at)) {
+        complete = next === at;
+        at = next + 2;
+      }
+      o = complete ? at : data.length;
       break;
     }
     if (start + size > data.length) {
@@ -211,7 +214,7 @@ export function parseHttp(stream: Stream, kind: 'request' | 'response', methods:
       body,
       declared,
       state,
-      cutBy: state === 'cut' ? (stream.stopped ?? 'end') : undefined,
+      cutBy: state === 'cut' ? (stream.stopped ?? 'end') : state === 'until-close' ? stream.stopped : undefined,
       chunked,
       encoding: get('content-encoding'),
       contentType: get('content-type'),

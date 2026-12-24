@@ -34,7 +34,7 @@ function stateNote(msg: HttpMessage, m: Messages['msg']): { text: string; warn: 
     const say = { gap: m.cutGap, short: m.cutShort, limit: m.cutLimit, end: m.cutEnd }[msg.cutBy ?? 'end'];
     return { text: say(msg.body.length, msg.declared), warn: true };
   }
-  if (msg.state === 'until-close') return { text: m.untilClose, warn: false };
+  if (msg.state === 'until-close') return msg.cutBy ? { text: m.untilCloseCut, warn: true } : { text: m.untilClose, warn: false };
   if (msg.chunked) return { text: m.chunked, warn: false };
   if (msg.declared !== undefined && msg.body.length) return { text: m.lengthMatches(msg.declared), warn: false };
   return null;

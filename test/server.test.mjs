@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { attachCapture } from '../server/capture.mjs';
+import config from '../vite.config.ts';
 
 const server = new EventEmitter();
 let interfaces;
@@ -24,6 +25,8 @@ for (const address of ['192.168.0.20', '::ffff:192.168.0.20', 'fe80::1']) assert
 assert.equal(refused('::1', local, 'https://evil.example'), true);
 assert.equal(refused('::1', 'evil.example:5173', 'http://evil.example:5173'), true);
 assert.equal(refused('::1', local), true);
+// 같은 컴퓨터라도 다른 포트에서 열린 웹페이지는 거절한다
+assert.equal(refused('::1', local, 'http://localhost:9999'), true);
 
 // 인터페이스 목록도 이 컴퓨터에만 준다
 const res = { statusCode: 200, body: undefined, setHeader() {}, end(body) { this.body = body; } };
@@ -31,3 +34,14 @@ interfaces({ socket: { remoteAddress: '192.168.0.20' } }, res);
 assert.deepEqual([res.statusCode, res.body], [403, undefined]);
 
 console.log('capture access checks passed');
+
+// 빌드 결과에는 캡처 내용이 밖으로 나가지 못하게 막는 CSP가 들어간다
+const csp = config.plugins.flat().find((plugin) => plugin?.name === 'wiresalmon-csp');
+assert.ok(csp, 'wiresalmon-csp plugin');
+assert.equal(csp.apply, 'build');
+const [meta] = csp.transformIndexHtml();
+assert.deepEqual([meta.tag, meta.attrs['http-equiv']], ['meta', 'Content-Security-Policy']);
+const directives = meta.attrs.content.split(';').map((d) => d.trim());
+for (const directive of ["default-src 'none'", "connect-src 'self'"]) assert.ok(directives.includes(directive), directive);
+
+console.log('build policy checks passed');

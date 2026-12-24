@@ -19,7 +19,7 @@ export function ShareView({ flow, raws, names, limit }: { flow: Flow; raws: RawP
 function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
   const m = useMessages().share;
   const [headersOnly, setHeadersOnly] = useState(true);
-  const [made, setMade] = useState({ link: '', headersOnly: true });
+  const [made, setMade] = useState({ link: '', headersOnly: true, failed: false });
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
 
   useEffect(() => {
@@ -29,7 +29,9 @@ function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
       if (!current) return;
       const url = new URL(location.href);
       url.hash = new URLSearchParams({ capture: value }).toString();
-      setMade({ link: url.href, headersOnly });
+      setMade({ link: url.href, headersOnly, failed: false });
+    }).catch(() => {
+      if (current) setMade({ link: '', headersOnly, failed: true });
     });
     return () => {
       current = false;
@@ -38,6 +40,7 @@ function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
 
   // 고른 방식의 링크가 만들어지기 전에는, 앞서 만든 다른 방식의 링크를 내주지 않는다
   const link = made.headersOnly === headersOnly ? made.link : '';
+  const failed = made.headersOnly === headersOnly && made.failed;
   const tooLong = link.length > SHARE_URL_LIMIT;
 
   function copyLink() {
@@ -78,9 +81,10 @@ function LinkCard({ flow, raws }: { flow: Flow; raws: RawPacket[] }) {
               {copy === 'done' ? m.copied : m.copy}
             </button>
           </div>
-          {made.link && (
+          {failed && <p className="msg-warn">{m.failed}</p>}
+          {link && (
             <p className="muted" aria-live="polite">
-              {copy === 'failed' ? m.copyFailed : `${m.length(made.link.length)} ${m.trace}`}
+              {copy === 'failed' ? m.copyFailed : `${m.length(link.length)} ${m.trace}`}
             </p>
           )}
         </>

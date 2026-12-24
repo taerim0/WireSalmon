@@ -89,8 +89,11 @@ export class Session {
     flow.lastTs = p.ts;
     if (p.appLabel && (flow.app === 'TCP' || flow.app === 'UDP' || flow.app === p.proto)) flow.app = p.appLabel;
     if (p.host && !flow.host) flow.host = p.host;
-    // ICMP 오류 알림처럼 TCP가 아닌 패킷이 TCP 대화에 들어올 수도 있다
-    if (flow.tcp && p.tcp) this.tcpStep(flow, p);
+    // ICMP 오류 알림처럼 TCP가 아닌 패킷이 TCP 대화에 들어올 수도, 먼저 올 수도 있다
+    if (p.tcp) {
+      flow.tcp ??= { syn: false, synAck: false, established: false, fin: { a: false, b: false }, rst: false, isn: {}, maxEnd: {}, maxEndTs: {}, dataBytes: 0, retransmits: 0, outOfOrder: 0, lastAck: {}, dupAcks: { a: 0, b: 0 }, window: {}, zeroWindows: 0 };
+      this.tcpStep(flow, p);
+    }
     if (p.info?.dns) {
       if (!p.info.dns.response) {
         if (!this.queryTs.has(flow.id)) this.queryTs.set(flow.id, p.ts);
@@ -103,24 +106,25 @@ export class Session {
   }
 
   private createFlow(p: Packet): Flow {
-    let a: Flow['a'] = { addr: p.src, port: p.srcPort, name: this.names.get(p.src) };
-    let b: Flow['b'] = { addr: p.dst, port: p.dstPort, name: this.names.get(p.dst) };
+    // 오류 알림이 먼저 잡혔으면 알림을 보낸 라우터가 아니라 원래 패킷의 양 끝이 이 대화의 상대다
+    const ends = p.about ?? p;
+    let a: Flow['a'] = { addr: ends.src, port: ends.srcPort, name: this.names.get(ends.src) };
+    let b: Flow['b'] = { addr: ends.dst, port: ends.dstPort, name: this.names.get(ends.dst) };
     // 대화를 시작한 쪽을 왼쪽(a)에 둔다. 응답부터 캡처된 경우 뒤집는다.
     const synAck = p.tcp !== undefined && (p.tcp.flags & (SYN | ACK)) === (SYN | ACK);
-    const looksLikeReply = p.srcPort !== undefined && p.dstPort !== undefined && isServerPort(p.srcPort) && !isServerPort(p.dstPort);
+    const looksLikeReply = ends.srcPort !== undefined && ends.dstPort !== undefined && isServerPort(ends.srcPort) && !isServerPort(ends.dstPort);
     const synOnly = p.tcp !== undefined && (p.tcp.flags & (SYN | ACK)) === SYN;
     if (synAck || (looksLikeReply && !synOnly)) [a, b] = [b, a];
-    const flow: Flow = { id: this.flows.length + 1, key: p.flowKey, app: p.appLabel ?? p.proto, a, b, packets: [], bytes: 0, firstTs: p.ts, lastTs: p.ts };
+    const flow: Flow = { id: this.flows.length + 1, key: p.flowKey, app: p.appLabel ?? p.about?.proto ?? p.proto, a, b, packets: [], bytes: 0, firstTs: p.ts, lastTs: p.ts };
     if (p.appLabel === 'DHCP') {
       flow.a = { addr: '', label: this.L.dhcp.client };
       flow.b = { addr: '', label: this.L.dhcp.server };
     }
-    if (p.tcp || p.proto === 'QUIC') {
+    if (p.tcp || p.about?.proto === 'TCP' || p.proto === 'QUIC') {
       // 바로 직전의 조회만 이 대화를 위한 것으로 본다
       const lookup = this.lookups.get(b.addr);
       if (lookup && p.ts - lookup.ts <= LOOKUP_WINDOW) flow.lookup = lookup;
     }
-    if (p.tcp) flow.tcp = { syn: false, synAck: false, established: false, fin: { a: false, b: false }, rst: false, isn: {}, maxEnd: {}, maxEndTs: {}, dataBytes: 0, retransmits: 0, outOfOrder: 0, lastAck: {}, dupAcks: { a: 0, b: 0 }, window: {}, zeroWindows: 0 };
     return flow;
   }
 

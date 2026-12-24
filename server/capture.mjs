@@ -114,7 +114,8 @@ function startCapture(ws, iface) {
       ws.close();
     }
   });
-  child.on('exit', (code) => {
+  // exit는 stdout에 남은 데이터가 있어도 먼저 올 수 있어, 다 읽은 뒤에 오는 close를 기다린다
+  child.on('close', (code) => {
     if (ws.readyState === ws.OPEN) {
       if (code) ws.send(JSON.stringify({ error: 'capture-stopped', detail: stderr.trim().split(/\r?\n/).pop() ?? '' }));
       ws.close();
