@@ -837,6 +837,284 @@ export const en: Messages = {
       description: 'In the first conversation no acknowledgement arrives, so the data is resent after 1 second and again after 2 (timeout, with the wait doubling). In the second, three duplicate ACKs trigger an immediate resend (fast retransmit). Compare the pauses written between the bubbles.',
     },
   },
+  quiz: {
+    question: 'Question',
+    summary: 'In one line',
+    reveal: 'Show the answer',
+    again: 'Try again',
+    waiting: 'The diagnosis appears once you have the answer',
+    names: { me: 'Your computer', router: 'Router', dns: 'DNS server', server: 'Server' },
+  },
+  questions: {
+    dhcp: {
+      ask: 'When may the computer start using its new IP address?',
+      task: 'Click the packet that makes the address final.',
+      hint: 'Look for the packet where the server confirms it.',
+      sum: 'An offer, a request, and then a confirmation: only then is the address yours.',
+      wrong: [
+        [[1], 'This first packet only asks whether any server hands out addresses.'],
+        [[2], 'This is an offer. Nothing is final yet.'],
+        [[3], 'This asks to use the address. The server still has to confirm.'],
+      ],
+    },
+    arp: {
+      ask: 'What must your computer learn before it can ping the router?',
+      task: 'Click the packet that gives the router\'s MAC address.',
+      hint: 'Look in the first conversation in the list for the router\'s answer.',
+      sum: 'The ping can only leave once the router\'s MAC address is known.',
+      wrong: [
+        [[1], 'This asks who uses 192.168.0.1. The answer is not known yet.'],
+        [[3, 4], 'The ping came after the MAC address was known. Look at the first conversation in the list.'],
+      ],
+    },
+    'dns-lookup': {
+      ask: 'How does a browser find the IP address of example.com?',
+      task: 'Click the packet that gives the IP address.',
+      hint: 'Look at the packet from the DNS server.',
+      sum: 'It asks a DNS server, and the answer is 93.184.216.34.',
+      wrong: [
+        [[1], 'This is the question. It does not contain the answer yet.'],
+      ],
+    },
+    'dns-records': {
+      ask: 'Does DNS only give out IP addresses?',
+      task: 'Click the packet that names a mail server.',
+      hint: 'Open the conversations in the list one by one. It is in the one about example.net.',
+      sum: 'DNS also gives out aliases, mail servers and name servers.',
+      wrong: [
+        [[7], 'This asks for the mail server. The answer comes right after it.'],
+        [[10], 'This names the name servers. The mail server is in the conversation before it.'],
+      ],
+    },
+    'tcp-open': {
+      ask: 'Both sides ask and both answer, so why three packets and not four?',
+      task: 'Click the packet that says two things at once.',
+      hint: 'Look for the packet with two signals.',
+      sum: 'SYN+ACK says two things in one packet, so three are enough.',
+      wrong: [
+        [[1], 'This only asks to connect. It carries one signal, SYN.'],
+        [[3], 'This only confirms. It carries one signal, ACK.'],
+      ],
+    },
+    'tcp-close': {
+      ask: 'Once your computer says it is done, can the server still send?',
+      task: 'Click the data the server sent after hearing that.',
+      hint: 'Look at what the server sent after your computer\'s first FIN.',
+      sum: 'FIN means "I am done sending", so the other side may still send.',
+      wrong: [
+        [[4], 'This is your computer saying it is done. Look at what follows.'],
+        [[5], 'This only confirms the FIN. It carries no data.'],
+        [[8], 'Here the server is done too. It sent something before this.'],
+      ],
+    },
+    'udp-vs-tcp': {
+      ask: 'The same "hello" goes back and forth, so why does TCP need 8 more packets?',
+      task: 'In the TCP conversation, click the packet where your computer sends "hello".',
+      hint: '"hello" is 5 bytes. Look for a packet carrying 5 bytes of data.',
+      sum: 'Only 2 packets carry "hello". The other 8 open, acknowledge and close.',
+      wrong: [
+        [[1, 2], 'This is the UDP conversation. Open the TCP one from the list.'],
+        [[3, 4, 5], 'The connection is still being opened. "hello" comes next.'],
+        [[8], 'This is "hello" coming back from the server. Find the one your computer sent.'],
+      ],
+    },
+    'tcp-seq-ack': {
+      ask: 'How does the server say how much data has arrived?',
+      task: 'Click the packet that says 300 bytes have arrived.',
+      hint: 'The ack number is the next byte expected. Check the ack numbers in the server\'s packets.',
+      sum: '"Ack 301" means bytes up to 300 arrived, so send from 301.',
+      wrong: [
+        [[5], 'Ack 101 means 100 bytes have arrived.'],
+        [[8], 'This is your computer sending 300 bytes. Find the server\'s acknowledgement.'],
+        [[9, 10], 'Ack 601 means 600 bytes have arrived.'],
+      ],
+    },
+    'tcp-timeout': {
+      ask: 'With no answer, how long does the sender wait before resending?',
+      task: 'Click the packet your computer sent after its longest wait.',
+      hint: 'Compare each time with the packet before it. One gap is the largest.',
+      sum: 'It waited 1 second first, then twice as long: 2 seconds.',
+      wrong: [
+        [[4], 'This is the data sent for the first time. There was no wait yet.'],
+        [[5], 'This went out after 1 second. Another one waited longer.'],
+        [[7], 'This is the server\'s answer. Find the one your computer sent.'],
+      ],
+    },
+    'tcp-fast-retransmit': {
+      ask: 'One of five pieces of data went missing. Which one?',
+      task: 'Among the first five pieces sent, click the lost one.',
+      hint: 'Look at the ack number the server keeps repeating. "Ack 501" asks for byte 501 onwards.',
+      sum: 'The second piece, starting at byte 501, was lost.',
+      wrong: [
+        [[4], 'This piece starts at byte 1. The server answered with ack 501, so it did arrive.'],
+        [[13], 'Right data, but this is the resend. Find the first time it was sent.'],
+      ],
+    },
+    'tcp-flow-control': {
+      ask: 'How does your computer find out that the server has no room left?',
+      task: 'Click the packet that first asks it to stop.',
+      hint: 'Find the first packet from the server that says it has no room.',
+      sum: 'When the server says it has 0 room left, your computer stops.',
+      wrong: [
+        [[10, 12], 'This is your computer asking whether there is room now.'],
+        [[11, 13], 'This repeats the request to stop. Find the first one.'],
+        [[14], 'This says sending may start again.'],
+      ],
+    },
+    'http-request': {
+      ask: 'How does a browser ask example.com for its front page?',
+      task: 'Click the packet that asks for the page.',
+      hint: 'Look for GET, the word for fetching something.',
+      sum: 'GET / asks for the front page, and the server sends it with 200 OK.',
+      wrong: [
+        [[1, 2, 3], 'The connection is still being opened. The page request comes next.'],
+        [[5], 'The server only confirms it got the request.'],
+        [[6], 'This is the response with the page. Find the request before it.'],
+      ],
+    },
+    'http-connections': {
+      ask: 'Does every page and image need a new connection?',
+      task: 'Click the packet that asks for the image (/logo.png) on a connection already in use.',
+      hint: 'Open the http11.example.com conversation and find its second GET.',
+      sum: 'HTTP/1.1 can keep using a connection that is already open.',
+      wrong: [
+        [[4, 24], 'This asks for the page (/index.html). The image is /logo.png.'],
+        [[14], 'This asks for the image, but a new connection was opened just before it.'],
+      ],
+    },
+    'http-cookie': {
+      ask: 'How does the server know the second request is from the same person?',
+      task: 'Click the packet that hands the cookie back to the server.',
+      hint: 'Of the two GETs, find the one sent after the cookie arrived.',
+      sum: 'The cookie comes back unchanged in the next request.',
+      wrong: [
+        [[4], 'This is the first request. There is no cookie yet.'],
+        [[6], 'Here the server hands out the cookie. Find the next request.'],
+        [[10], 'This is the response after the server saw the cookie. Find the request before it.'],
+      ],
+    },
+    'http-conditional': {
+      ask: 'To see a saved page again, must it all be downloaded again?',
+      task: 'Click the packet that only says nothing has changed.',
+      hint: 'Compare the server\'s two responses, 200 and 304.',
+      sum: 'If nothing changed, a 304 is enough and the saved copy is used.',
+      wrong: [
+        [[4], 'This is the first request for the page.'],
+        [[6], 'This first response carries the whole page.'],
+        [[8], 'This asks for the page only if it changed. Find the answer.'],
+      ],
+    },
+    'tls-start': {
+      ask: 'Does an encrypted site also hide its name?',
+      task: 'Click the packet where the site name can be read.',
+      hint: 'Look at the first greeting your computer sends, before encryption starts.',
+      sum: 'The first greeting shows the site name. What follows is hidden.',
+      wrong: [
+        [[6], 'Here the server settles how to encrypt. The site name is not in it.'],
+        [[8, 10, 12, 14, 16], 'This is already encrypted. Look earlier.'],
+      ],
+    },
+    ping: {
+      ask: 'Ping the same place three times: does it always take as long?',
+      task: 'Click the reply with the longest round trip.',
+      hint: 'Subtract the time of the request from the time of its reply.',
+      sum: 'The second took longest, 0.025 s. Round trips vary a little each time.',
+      wrong: [
+        [[1, 3, 5], 'This is a request. Click the reply that follows it.'],
+        [[2], 'This took 0.023 s. Another one took longer.'],
+        [[6], 'This took 0.022 s, the fastest of the three.'],
+      ],
+    },
+    traceroute: {
+      ask: 'How can you find the routers on the way to a destination?',
+      task: 'Click the packet where the destination itself answers.',
+      hint: 'The destination is 93.184.216.34. Look for an answer that is not about running out of hops.',
+      sum: 'Raise the TTL one by one and each router on the way reports in turn.',
+      wrong: [
+        [[1, 3, 5, 7], 'This is a ping your computer sent. Look at the answer after it.'],
+        [[2, 4, 6], 'A router on the way sent this notice. The ping did not reach the destination.'],
+      ],
+    },
+    'ip-fragment': {
+      ask: 'How is a ping sent when it is too big for one packet?',
+      task: 'Click the last fragment your computer sent.',
+      hint: 'Look at what your computer sent at 1.002 s.',
+      sum: 'It is split into 3 fragments, and the receiver joins them again.',
+      wrong: [
+        [[1, 2], 'This ping is small, so it fits in one packet.'],
+        [[3], 'This is the first fragment. Two more follow.'],
+        [[4], 'This is the middle fragment. One more follows.'],
+        [[6, 7, 8], 'This is part of the router\'s reply. Find the one your computer sent.'],
+      ],
+    },
+    'dns-no-such-name': {
+      ask: 'wwww.example.com does not open. Is the DNS server broken?',
+      task: 'Click the packet that gives the reason.',
+      hint: 'Look at the answer from the DNS server.',
+      sum: 'The DNS server works. It correctly said there is no such name.',
+      wrong: [
+        [[1], 'This is the question. Look at the server\'s answer.'],
+      ],
+    },
+    'dns-silent': {
+      ask: 'A website does not open. Did the DNS server answer?',
+      task: 'Click the last time your computer asked again.',
+      hint: 'Count how many times the same question appears.',
+      sum: 'It asked three times and nothing came back.',
+      wrong: [
+        [[1], 'This is the first time it asked. With no answer, it asks again.'],
+        [[2], 'It asked again after 1 second. There is one more.'],
+      ],
+    },
+    'tcp-refused': {
+      ask: 'The connection fails. Did the other side answer at all?',
+      task: 'Click the packet that turns the connection down.',
+      hint: 'Look for the packet from the server.',
+      sum: 'An answer did come, and it was a refusal (RST).',
+      wrong: [
+        [[1], 'This is your computer asking to connect. Look at the answer.'],
+      ],
+    },
+    'tcp-no-answer': {
+      ask: 'The connection fails. Was it refused?',
+      task: 'Click the first request that was sent again for lack of an answer.',
+      hint: 'Find the first packet marked as a retry.',
+      sum: 'A refusal is an answer too. Here nothing came back at all.',
+      wrong: [
+        [[1], 'This is the original request. The retries come after it.'],
+        [[3], 'This is the second retry. Look before it.'],
+      ],
+    },
+    'tcp-reset': {
+      ask: 'A working conversation ended suddenly. Who ended it?',
+      task: 'Click the packet that ended it.',
+      hint: 'Look near the end for a packet with the RST signal.',
+      sum: 'The server cut it off with RST instead of saying goodbye with FIN.',
+      wrong: [
+        [[7], 'This confirms the server\'s data. All is well up to here.'],
+      ],
+    },
+    'http-slow': {
+      ask: 'A page took 1.89 seconds. Is the network slow, or the server?',
+      task: 'Click the packet that arrived after the longest wait.',
+      hint: 'Compare each time with the packet before it. One gap is the largest.',
+      sum: 'The server is the slow one, not the network.',
+      wrong: [
+        [[2], 'Asked at 0.000 s, answered at 0.018 s. That is quick.'],
+        [[5], 'This only confirms the request. It took 0.018 s and carries no page yet.'],
+      ],
+    },
+    'http-errors': {
+      ask: 'Two sites show an error. On which one did the server itself fail?',
+      task: 'Click the packet that says the problem is on the server\'s side.',
+      hint: 'An error starting with 5 is the server\'s. Open both conversations.',
+      sum: '500 means the server failed. 404 means there is no such page.',
+      wrong: [
+        [[4, 14], 'This asks for a page. Look at the server\'s response.'],
+        [[6], '404 means there is no such page. The server itself worked.'],
+      ],
+    },
+  },
   sampleBodyLine: 'Like salmon swimming upstream, packets find their way.',
 
   ui: {

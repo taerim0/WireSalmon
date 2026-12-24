@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flowTitle } from '../core/describe.ts';
 import { findings, problemOf } from '../core/diagnose.ts';
 import { CaptureError, CaptureReader } from '../core/reader.ts';
-import { COURSE, SAMPLE_STEPS, SAMPLES } from '../core/sample.ts';
+import { COURSE, sampleNames, SAMPLE_STEPS, SAMPLES } from '../core/sample.ts';
 import { decodeShare } from '../core/share.ts';
 import { Session } from '../core/session.ts';
 import { httpConversation } from '../core/stream.ts';
@@ -14,6 +14,7 @@ import { turnPage } from './motion.ts';
 import { initialLocale, LocaleContext, saveLocale, useMessages } from './locale.ts';
 import { useTheme, type Theme } from './theme.ts';
 import { PacketTable } from './Table.tsx';
+import { Question } from './Question.tsx';
 import { PlayView } from './Play.tsx';
 import { ShareView } from './Share.tsx';
 import { FlowList, PAGE, StepView, Verdict, WholeFlow } from './views.tsx';
@@ -69,6 +70,9 @@ export function App() {
   const [rowNo, setRowNo] = useState<number | null>(null);
   /** "더 보기"로 늘린 패킷 수. 그 대화에만 적용된다. */
   const [extended, setExtended] = useState({ flow: -1, limit: PAGE });
+  /** 학습 샘플의 질문에 답으로 누른 패킷과, 풀었는지 */
+  const [pick, setPick] = useState<number | null>(null);
+  const [solved, setSolved] = useState(false);
   const [query, setQuery] = useState('');
   const [appFilter, setAppFilter] = useState<string | null>(null);
   const [problemsOnly, setProblemsOnly] = useState(false);
@@ -201,6 +205,8 @@ export function App() {
     setPacketNo(null);
     setRowNo(null);
     setTab('all');
+    setPick(null);
+    setSolved(false);
     setExtended({ flow: -1, limit: PAGE });
     setQuery('');
     setAppFilter(null);
@@ -212,7 +218,8 @@ export function App() {
   }
 
   function loadBytes(bytes: Uint8Array, from: Source) {
-    const session = new Session(L);
+    const lesson = from.kind === 'sample' && COURSE.some((sample) => sample.id === from.id);
+    const session = new Session(L, lesson ? (L) => sampleNames(L.quiz.names) : undefined);
     let failure: AppError | null = null;
     try {
       const reader = new CaptureReader();
@@ -301,6 +308,34 @@ export function App() {
     });
   }
 
+  /** 전체 흐름에서 말풍선을 눌렀다. 질문이 남아 있으면 답으로 받고, 비교할 다른 패킷이 밀려나지 않게 펼치지는 않는다. */
+  function pressPacket(no: number) {
+    if (!asking) return setPacketNo(no === packet?.no ? null : no);
+    setPick(no);
+    setSolved(no === lesson!.answer);
+    setPacketNo(null);
+  }
+
+  function revealAnswer() {
+    const { answer } = lesson!;
+    const inFlow = session!.packets[answer - 1].flowId!;
+    turnPage(() => {
+      setSolved(true);
+      setPick(answer);
+      setFlowId(inFlow);
+      setPacketNo(null);
+    });
+  }
+
+  function askAgain() {
+    turnPage(() => {
+      setSolved(false);
+      setPick(null);
+      setPacketNo(null);
+      setFlowId(null);
+    });
+  }
+
   function showTab(next: Tab) {
     turnPage(() => {
       // 보던 패킷이 있으면 표에서도 그 줄부터 보여 준다
@@ -321,6 +356,10 @@ export function App() {
   }
 
   const session = sessionRef.current;
+  /** 질문이 있는 학습 샘플. 내 파일, 실시간 캡처, 공유받은 대화, 예시 캡처에는 없다. */
+  const lesson = source?.kind === 'sample' ? COURSE.find((sample) => sample.id === source.id) : undefined;
+  /** 아직 풀지 않은 질문이 있다. 그동안은 진단처럼 답을 알려 주는 것을 가린다. */
+  const asking = lesson !== undefined && !solved;
   const atHome = !session;
 
   useLayoutEffect(() => {
@@ -338,13 +377,13 @@ export function App() {
   /** 문제가 있는 대화와 그 심각도 */
   const problems = useMemo(() => {
     const found = new Map<number, 'bad' | 'warn'>();
-    if (!session) return found;
+    if (!session || asking) return found;
     for (const flow of session.flows) {
       const problem = problemOf(findings(flow, session.names, L, session.lastTs));
       if (problem) found.set(flow.id, problem);
     }
     return found;
-  }, [session, version, L]);
+  }, [session, version, L, asking]);
 
   const flows = useMemo(() => {
     if (!session) return [];
@@ -401,7 +440,7 @@ export function App() {
           {/* 첫 화면에는 같은 버튼이 본문에 있다 */}
           {source && (
             <>
-              <CaptureInfo source={source} running={running} onOpen={selectSample} />
+              <CaptureInfo source={source} running={running} asking={asking} onOpen={selectSample} />
               {running && (
                 <button className="btn danger" onClick={stopLive} disabled={stopping}>
                   {L.ui.liveStop}
@@ -501,7 +540,7 @@ export function App() {
                 <div>
                   <h1>{view === 'packets' ? L.ui.allPackets : flow ? flowTitle(flow, session.names, L) : ''}</h1>
                   {view === 'packets' && <p className="muted">{L.row.intro(flows.length, packets.length, Math.max(0, session.lastTs - session.t0).toFixed(1))}</p>}
-                  {flow && view !== 'packets' && <Verdict key={flow.id} flow={flow} names={session.names} now={session.lastTs} />}
+                  {flow && view !== 'packets' && <Verdict key={flow.id} hidden={asking} flow={flow} names={session.names} now={session.lastTs} />}
                 </div>
                 <div className="views" role="group" aria-label={L.ui.views}>
                   <span className="switch">
@@ -528,6 +567,7 @@ export function App() {
                   </button>
                 </div>
               </div>
+              {lesson && view === 'all' && <Question id={lesson.id} pick={pick} solved={solved} onReveal={revealAnswer} onAgain={askAgain} />}
               {!flow ? (
                 <p className="empty">{running && session.packets.length === 0 ? L.ui.waiting : L.ui.noMatch}</p>
               ) : view === 'packets' ? (
@@ -540,7 +580,7 @@ export function App() {
                   onOpen={(p) => openPacket(p.no, p.flowId!)}
                 />
               ) : view === 'play' ? (
-                <PlayView key={flow.id} flow={flow} names={session.names} limit={limit} start={packet ?? null} />
+                <PlayView key={flow.id} flow={flow} names={session.names} limit={limit} start={packet ?? null} meRight={lesson !== undefined} />
               ) : view === 'messages' ? (
                 <HttpMessages key={flow.id} flow={flow} selected={packet?.no ?? null} onSelect={(no) => openPacket(no, flow.id)} />
               ) : view === 'share' ? (
@@ -556,7 +596,9 @@ export function App() {
                       limit={limit}
                       onLimit={(next) => setExtended({ flow: flow.id, limit: next })}
                       selected={packet?.no ?? null}
-                      onSelect={setPacketNo}
+                      onPress={pressPacket}
+                      pick={lesson && pick !== null ? { no: pick, right: solved } : null}
+                      hideQuiet={asking}
                     />
                   )}
                 </div>
@@ -569,8 +611,8 @@ export function App() {
   );
 }
 
-/** 지금 보는 캡처가 무엇인지. 샘플이면 볼 것을 알려 주고 앞뒤 샘플로 갈 수 있다. */
-function CaptureInfo({ source, running, onOpen }: { source: Source; running: boolean; onOpen: (id: string) => void }) {
+/** 지금 보는 캡처가 무엇인지. 샘플이면 앞뒤 샘플로 갈 수 있다. 학습 샘플의 설명은 답을 알려 주므로 질문을 풀고 나서 질문 카드에 나온다. */
+function CaptureInfo({ source, running, asking, onOpen }: { source: Source; running: boolean; asking: boolean; onOpen: (id: string) => void }) {
   const L = useMessages();
   if (source.kind === 'shared') {
     return (
@@ -597,12 +639,12 @@ function CaptureInfo({ source, running, onOpen }: { source: Source; running: boo
     <>
       <p className="capture-info">
         <b>{title}</b> <span className="muted">{at < 0 ? L.ui.exampleCapture : `${at + 1} / ${COURSE.length}`}</span>
-        <span className="muted">{description}</span>
+        {at < 0 && <span className="muted">{description}</span>}
       </p>
       <button className="btn" onClick={() => onOpen(before.id)} disabled={!before}>
         {L.ui.prevSample}
       </button>
-      <button className="btn primary" onClick={() => onOpen(after.id)} disabled={!after}>
+      <button className={asking ? 'btn' : 'btn primary'} onClick={() => onOpen(after.id)} disabled={!after}>
         {L.ui.nextSample}
       </button>
     </>

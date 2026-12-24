@@ -26,7 +26,9 @@ export class Session {
   packets: Packet[] = [];
   flows: Flow[] = [];
   /** DNS 답변 등에서 알아낸 IP → 이름 */
-  names = new Map<string, string>();
+  names: Map<string, string>;
+  /** 캡처를 열기 전부터 아는 이름. 학습 샘플에만 있다. */
+  private known: (L: Messages) => [string, string][];
   t0 = 0;
   /** 마지막 패킷의 시각. 아직 답이 없는지 판단하는 기준이 된다. */
   lastTs = 0;
@@ -39,8 +41,10 @@ export class Session {
   private L: Messages;
   private dissect: ReturnType<typeof createDissector>;
 
-  constructor(L: Messages) {
+  constructor(L: Messages, known: (L: Messages) => [string, string][] = () => []) {
     this.L = L;
+    this.known = known;
+    this.names = new Map(known(L));
     this.dissect = createDissector(L);
   }
 
@@ -56,7 +60,7 @@ export class Session {
     this.dissect = createDissector(L);
     this.packets = [];
     this.flows = [];
-    this.names = new Map();
+    this.names = new Map(this.known(L));
     this.byKey = new Map();
     this.lookups = new Map();
     this.queryTs = new Map();

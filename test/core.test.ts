@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { flowStatus, flowTitle } from '../src/core/describe.ts';
+import { endpointName, flowStatus, flowTitle } from '../src/core/describe.ts';
 import { diagnose, problemOf } from '../src/core/diagnose.ts';
 import { statusField } from '../src/core/httpline.ts';
 import { CaptureError, CaptureReader } from '../src/core/reader.ts';
-import { buildTroubleSample, buildWebVisitSample, COURSE, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
+import { buildTroubleSample, buildWebVisitSample, COURSE, sampleNames, SAMPLE_LAYERS, SAMPLE_STEPS, SAMPLES } from '../src/core/sample.ts';
 import { playback, realTime, shortName } from '../src/core/playback.ts';
 import { explainRow, packetProblem } from '../src/core/row.ts';
 import { decodeShare, encodeShare, flowCapture, ShareError } from '../src/core/share.ts';
@@ -282,6 +282,44 @@ for (const sample of SAMPLES) {
   if (sample.id === 'trouble') continue;
   const isTrouble = COURSE.some((c) => c.id === sample.id && c.step === 'trouble');
   for (const f of s.flows) assert.equal(problemOf(diagnose(f, s.names, en, s.lastTs)) !== null, isTrouble, `${sample.id}: ${flowTitle(f, s.names, en)}`);
+}
+
+// 학습 샘플의 질문: 답과 오답 풀이가 실제 패킷을 가리키고, 두 언어가 같은 패킷을 말한다
+for (const { id, answer, build } of COURSE) {
+  for (const L of [ko, en]) {
+    const s = new Session(L, (L) => sampleNames(L.quiz.names));
+    for (const raw of new CaptureReader().push(build(L.sampleBodyLine))) s.add(raw);
+    const { wrong, ...texts } = L.questions[id];
+    assert.ok(Object.values(texts).every(Boolean), id);
+    const explained = wrong.flatMap(([packets]) => packets);
+    assert.equal(new Set(explained).size, explained.length, `${id}: a packet has two reasons`);
+    assert.ok(!explained.includes(answer), `${id}: the answer is also explained as wrong`);
+    for (const no of [answer, ...explained]) assert.ok(s.packets[no - 1], `${id} #${no}`);
+    // 학습 샘플에는 이름 없이 IP 주소로만 나오는 상대가 없고, 언어를 바꿔도 이름이 남는다
+    for (const f of s.flows) for (const end of [f.a, f.b]) assert.notEqual(endpointName(end, s.names), end.addr, id);
+    s.relocalize(en);
+    if (s.flows[0].a.addr) assert.equal(endpointName(s.flows[0].a, s.names), en.quiz.names.me, id);
+  }
+  assert.deepEqual(ko.questions[id].wrong.map(([packets]) => packets), en.questions[id].wrong.map(([packets]) => packets), id);
+}
+assert.deepEqual(Object.keys(ko.questions), COURSE.map((c) => c.id));
+{
+  // 샘플을 고치면 답도 함께 봐야 하는 것들
+  const answerOf = (id: string) => {
+    const s = openSample(id);
+    const at = COURSE.find((c) => c.id === id)!.answer - 1;
+    return { packets: s.packets, packet: s.packets[at], wait: s.packets[at].ts - s.packets[at - 1].ts };
+  };
+  for (const id of ['tcp-timeout', 'http-slow']) {
+    const { packets, wait } = answerOf(id);
+    assert.equal(wait, Math.max(...packets.slice(1).map((p, i) => p.ts - packets[i].ts)), id);
+  }
+  const { packets, wait } = answerOf('ping');
+  assert.deepEqual([1, 3, 5].map((i) => (packets[i].ts - packets[i - 1].ts).toFixed(3)), ['0.023', '0.025', '0.022']);
+  assert.equal(wait.toFixed(3), '0.025');
+  assert.match(answerOf('tls-start').packet.summary, /secure\.example\.com/);
+  assert.match(answerOf('http-errors').packet.summary, /^500/);
+  assert.match(answerOf('http-conditional').packet.summary, /^304/);
 }
 
 // 모든 항목에 두 언어로 설명이 있고, 웹 요청의 설명은 그 패킷의 실제 주소를 말한다

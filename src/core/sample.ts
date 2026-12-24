@@ -626,44 +626,58 @@ export interface Sample {
 export interface CourseSample extends Sample {
   step: SampleStep;
   layer: SampleLayer;
+  /** 질문의 답이 되는 패킷 번호. 질문은 언어별 사전(questions)에 같은 id로 들어 있다. */
+  answer: number;
   protocol: 'DHCP' | 'ARP' | 'DNS' | 'TCP' | 'UDP' | 'HTTP' | 'TLS' | 'ICMP' | 'IP';
 }
 
-const topic = (step: SampleStep, id: string, protocol: CourseSample['protocol'], layer: SampleLayer, build: Build): CourseSample => ({ step, id, protocol, layer, build });
+const topic = (step: SampleStep, id: string, protocol: CourseSample['protocol'], layer: SampleLayer, answer: number, build: Build): CourseSample => ({ step, id, protocol, layer, answer, build });
+
+/** 학습 샘플에서 내 컴퓨터가 말을 거는 서버들 */
+const SERVERS = [WEB_IP, SECURE_IP, '198.51.100.9', ...[10, 11, 12, 13, 20, 50, 51, 52, 60, 61, 62, 80, 81, 90].map((n) => `203.0.113.${n}`)];
+
+/** 학습 샘플에서는 IP 주소 대신 누구인지를 이름으로 보여 준다 */
+export const sampleNames = (who: { me: string; router: string; dns: string; server: string }): [string, string][] => [
+  [PC.ip, who.me],
+  [GW.ip, who.router],
+  [DNS_IP, who.dns],
+  ['9.9.9.9', who.dns],
+  ...SERVERS.map((ip): [string, string] => [ip, who.server]),
+];
 
 /** 목록에 보이는 샘플. 배우는 순서대로이고, 하나가 주제 하나만 다룬다. 제목과 설명은 언어별 사전(samples)에 같은 id로 들어 있다. */
 export const COURSE: CourseSample[] = [
-  topic('address', 'dhcp', 'DHCP', 'network', buildDhcp),
-  topic('address', 'arp', 'ARP', 'link', buildArp),
-  topic('address', 'dns-lookup', 'DNS', 'application', dnsLookup),
-  topic('address', 'dns-records', 'DNS', 'application', buildDnsRecords),
+  topic('address', 'dhcp', 'DHCP', 'network', 4, buildDhcp),
+  topic('address', 'arp', 'ARP', 'link', 2, buildArp),
+  topic('address', 'dns-lookup', 'DNS', 'application', 2, dnsLookup),
+  topic('address', 'dns-records', 'DNS', 'application', 8, buildDnsRecords),
 
-  topic('connection', 'tcp-open', 'TCP', 'transport', tcpOpen),
-  topic('connection', 'tcp-close', 'TCP', 'transport', tcpClose),
-  topic('connection', 'udp-vs-tcp', 'UDP', 'transport', buildUdpVsTcp),
+  topic('connection', 'tcp-open', 'TCP', 'transport', 2, tcpOpen),
+  topic('connection', 'tcp-close', 'TCP', 'transport', 6, tcpClose),
+  topic('connection', 'udp-vs-tcp', 'UDP', 'transport', 6, buildUdpVsTcp),
 
-  topic('reliability', 'tcp-seq-ack', 'TCP', 'transport', tcpSeqAck),
-  topic('reliability', 'tcp-timeout', 'TCP', 'transport', scene(() => timeoutResend(0))),
-  topic('reliability', 'tcp-fast-retransmit', 'TCP', 'transport', scene(() => fastResend(0))),
-  topic('reliability', 'tcp-flow-control', 'TCP', 'transport', buildTcpFlowControl),
+  topic('reliability', 'tcp-seq-ack', 'TCP', 'transport', 7, tcpSeqAck),
+  topic('reliability', 'tcp-timeout', 'TCP', 'transport', 6, scene(() => timeoutResend(0))),
+  topic('reliability', 'tcp-fast-retransmit', 'TCP', 'transport', 5, scene(() => fastResend(0))),
+  topic('reliability', 'tcp-flow-control', 'TCP', 'transport', 9, buildTcpFlowControl),
 
-  topic('web', 'http-request', 'HTTP', 'application', httpRequestResponse),
-  topic('web', 'http-connections', 'HTTP', 'application', buildHttpConnections),
-  topic('web', 'http-cookie', 'HTTP', 'application', httpCookie),
-  topic('web', 'http-conditional', 'HTTP', 'application', httpConditional),
-  topic('web', 'tls-start', 'TLS', 'application', scene(() => tlsExchange(51001, SECURE_IP, 'secure.example.com'))),
+  topic('web', 'http-request', 'HTTP', 'application', 4, httpRequestResponse),
+  topic('web', 'http-connections', 'HTTP', 'application', 28, buildHttpConnections),
+  topic('web', 'http-cookie', 'HTTP', 'application', 8, httpCookie),
+  topic('web', 'http-conditional', 'HTTP', 'application', 10, httpConditional),
+  topic('web', 'tls-start', 'TLS', 'application', 4, scene(() => tlsExchange(51001, SECURE_IP, 'secure.example.com'))),
 
-  topic('path', 'ping', 'ICMP', 'network', ping),
-  topic('path', 'traceroute', 'ICMP', 'network', buildTraceroute),
-  topic('path', 'ip-fragment', 'IP', 'network', buildIpFragment),
+  topic('path', 'ping', 'ICMP', 'network', 4, ping),
+  topic('path', 'traceroute', 'ICMP', 'network', 8, buildTraceroute),
+  topic('path', 'ip-fragment', 'IP', 'network', 5, buildIpFragment),
 
-  topic('trouble', 'dns-no-such-name', 'DNS', 'application', noSuchName),
-  topic('trouble', 'dns-silent', 'DNS', 'application', silentDns),
-  topic('trouble', 'tcp-refused', 'TCP', 'transport', refused),
-  topic('trouble', 'tcp-no-answer', 'TCP', 'transport', noAnswer),
-  topic('trouble', 'tcp-reset', 'TCP', 'transport', reset),
-  topic('trouble', 'http-slow', 'HTTP', 'application', slowServer),
-  topic('trouble', 'http-errors', 'HTTP', 'application', errorCodes),
+  topic('trouble', 'dns-no-such-name', 'DNS', 'application', 2, noSuchName),
+  topic('trouble', 'dns-silent', 'DNS', 'application', 3, silentDns),
+  topic('trouble', 'tcp-refused', 'TCP', 'transport', 2, refused),
+  topic('trouble', 'tcp-no-answer', 'TCP', 'transport', 2, noAnswer),
+  topic('trouble', 'tcp-reset', 'TCP', 'transport', 8, reset),
+  topic('trouble', 'http-slow', 'HTTP', 'application', 6, slowServer),
+  topic('trouble', 'http-errors', 'HTTP', 'application', 16, errorCodes),
 ];
 
 /** 첫 화면의 예시 캡처 */
